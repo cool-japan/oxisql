@@ -3,7 +3,7 @@
 [![crates.io](https://img.shields.io/crates/v/oxisql.svg)](https://crates.io/crates/oxisql)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![MSRV: 1.89](https://img.shields.io/badge/MSRV-1.89-orange.svg)](https://blog.rust-lang.org/2025/08/07/Rust-1.89.0.html)
-[![Pure Rust: C-free](https://img.shields.io/badge/Pure%20Rust-C--free-brightgreen.svg)](#the-c-free-oxisqlite-engine)
+[![Pure Rust: C-free](https://img.shields.io/badge/Pure%20Rust-C--free-brightgreen.svg)](#the-sqlite-compatible-engine)
 
 OxiSQL is the COOLJAPAN-blessed Pure-Rust database layer: a unified SQL surface
 that spans embedded engines, OLTP wire-protocol clients (PostgreSQL, MySQL), and
@@ -13,26 +13,41 @@ today either reaches for `rusqlite` (C SQLite), `tokio-postgres` against
 `native-tls`/`ring`, or `sqlx` with a `*-sys` TLS provider — each of which drags
 `libssl-dev`, `libpq-dev`, or `libsqlite3-dev` into the ecosystem's CI critical
 path. OxiSQL collapses these into one facade, defaults to Pure Rust drivers
-(`tokio-postgres`, `mysql_async`, GlueSQL, and the C-free **oxisqlite** engine),
+(`tokio-postgres`, `mysql_async`, GlueSQL, and the C-free SQLite-compatible engine
+`turso_core`),
 and routes all TLS through OxiTLS with the rustcrypto provider (no `ring`, no
 `openssl-sys`).
 
-As of 0.3.0 the default workspace build is additionally **`objc2`-free on macOS**: `objc2-system-configuration` (previously pulled in transitively by `whoami`) has been excised via a vendored `whoami-patched` crate. As of 0.2.0 the SQLite path is **genuinely C-free**. It is served by an in-tree
-fork of the limbo engine (`oxisqlite-*`) from which every C touchpoint has been
-removed — no `libsqlite3`, no `mimalloc`, no `lemon` parser generator. The
-default build of the entire workspace compiles cleanly with the C compiler
-disabled:
+As of 0.3.0 the default workspace build is additionally **`objc2`-free on macOS**: `objc2-system-configuration` (previously pulled in transitively by `whoami`) has been excised via a vendored `whoami-patched` crate. The SQLite path is **C-free**, too: it stands on
+[`turso_core`](https://crates.io/crates/turso_core), a SQLite-compatible engine in Rust, built
+without its optional C parts. The default build of the entire workspace compiles cleanly with the C
+compiler disabled:
 
 ```text
 CC=/usr/bin/false cargo build --workspace   # → exit 0
 cargo build --workspace                      # → 0 warnings
 ```
 
-**Version 0.4.2 — Unreleased.**
-18 workspace crates (plus 2 non-published, internal patch-shim crates) · 2,261 tests passing (2,755 with `--all-features`) · 0 failing · 0 clippy warnings.
-~183,534 lines of Rust across 481 source files (verified via `cargo nextest run --workspace [--all-features]`, `cargo clippy --all-targets --all-features`, and `tokei`).
+**Version 0.4.2 — released 2026-12-28.**
+18 workspace crates, 12 of them published (plus 2 internal patch-shim crates) · 2,524 tests passing (3,095 with `--all-features`) · 0 failing · 0 clippy warnings.
+~211,900 lines of Rust across 545 source files (verified via `cargo nextest run --workspace [--all-features]`, `cargo clippy --all-targets --all-features`, and `tokei`).
 
 ---
+
+## What's new in 0.4.2
+
+- **Please update if you use SQLite databases with OxiSQL** (features `sqlite`,
+  `pool-sqlite-compat`; crates `oxisql-sqlite-compat`, `oxisqlite`). Every earlier version can damage a
+  database file, lose rows that it has confirmed, and answer ordinary queries wrongly. `CHANGELOG.md` says
+  what happens in which versions, how to look at your files, and how to get the rows back.
+- **Files of earlier versions may have to be converted once.** Opening such a file ends with an error that says what
+  is wrong in it; nothing is changed without your word. Make a copy, then call `upgrade_file`: see
+  [Files of earlier versions](crates/oxisql-sqlite-compat/README.md#files-of-earlier-versions).
+- **The SQLite-compatible engine is `turso_core`** instead of OxiSQL's own fork of `limbo` 0.0.22. The
+  interface stays; what may behave differently is listed in `CHANGELOG.md`, and what is not as in SQLite in the
+  [README of `oxisql-sqlite-compat`](crates/oxisql-sqlite-compat/README.md#differences-from-sqlite).
+- New with it: `VACUUM`, `REINDEX`, recursive queries, window functions, `RIGHT JOIN` and `FULL JOIN`, foreign keys,
+  `CHECK` constraints that count, and transactions of any size that fits into memory about 2.5 times.
 
 ## What's new in 0.4.1
 
@@ -128,10 +143,10 @@ behavior, wire protocols, and the public `oxisql` API are identical to 0.3.3.
   `@name`, `$name`, and `#name` placeholders now bind correctly in
   `Statement::query`/`execute` — previously an unconditional panic whenever
   named parameters reached the engine directly.
-- **Windows file locking (`oxisqlite-core`).** Real `LockFileEx`/
-  `UnlockFileEx`-backed locking (`io/windows.rs`) via a new `windows-sys`
-  dependency that is Windows-only and never enters the dependency graph on
-  other targets — previously an unconditional panic on that path.
+- **Windows file locking (`oxisqlite-core`).** `LockFileEx`/`UnlockFileEx` in
+  `io/windows.rs`, where a panic had been. This was the engine until 0.4.1;
+  since 0.4.2 nothing uses it, and locking on Windows is other code, which has
+  been compiled only and never run (see [Known Limitations](#known-limitations)).
 - **Server version accessors.** `PgConnection::server_version()`
   (`oxisql-postgres`) and `MyConnection::server_version()` (`oxisql-mysql`),
   plus `BackendInfo::from_postgres_connection`/`from_mysql_connection`
@@ -337,7 +352,7 @@ behavior, wire protocols, and the public `oxisql` API are identical to 0.3.3.
 ## Highlights
 
 - **One facade, many backends.** A single `oxisql::connect(uri)` call dispatches
-  to in-memory/persistent embedded engines, PostgreSQL, MySQL, the C-free SQLite
+  to in-memory/persistent embedded engines, PostgreSQL, MySQL, the C-free SQLite-compatible
   engine, or Apache DataFusion — by URI scheme.
 - **Pure Rust by default.** The default feature set is 100% C-free. C/Fortran
   dependencies are not merely avoided — they are eliminated and proven absent
@@ -361,9 +376,9 @@ behavior, wire protocols, and the public `oxisql` API are identical to 0.3.3.
 
 ## Crate Status
 
-OxiSQL ships as **17 workspace-member crates** — 10 facade/driver crates plus
-a 7-crate, C-free `oxisqlite-*` engine — plus **2 non-published, internal
-patch-shim crates** (`whoami-patched`, `zstd-shim`) applied via
+OxiSQL ships as **18 workspace-member crates** — 11 facade/driver crates,
+`oxisqlite` (the layer on the SQLite-compatible engine), and 6 crates of the engine
+that was used until 0.4.1 — plus **2 non-published, internal patch-shim crates** (`whoami-patched`, `zstd-shim`) applied via
 `[patch.crates-io]`. The patch shims exist solely to satisfy the COOLJAPAN
 Pure-Rust policy (dropping `objc2-system-configuration` and the C-FFI `zstd`)
 — they are not COOLJAPAN products with their own feature roadmap; see the
@@ -384,32 +399,22 @@ construction — see [Pure Rust — FFI eliminated](#pure-rust--ffi-eliminated).
 | `oxisql-postgres` | Stable | 53 / 393¹ | Pure Rust `tokio-postgres`, no libpq; OxiTLS/rustcrypto; opt-in logical replication |
 | `oxisql-mysql` | Stable | 96 / 96 | Pure Rust `mysql_async`, no libmysqlclient |
 | `oxisql-datafusion` | Alpha | 67 / 87 | Apache DataFusion `TableProvider` bridge |
-| `oxisql-pool` | Stable | 35 / 52 | deadpool-based pooling for all backends |
+| `oxisql-pool` | Stable | 35 / 56 | deadpool-based pooling for all backends |
 | `oxisql-migrate` | Stable | 47 / 49 | File-based SQL migrations, 14-digit timestamps |
-| `oxisql-sqlite-compat` | Alpha | 88 / 97 | C-free SQLite engine on top of `oxisqlite-*`; ROLLBACK, UPSERT, transparent schema re-prepare |
+| `oxisql-sqlite-compat` | Alpha | 193 / 203 | SQLite files and in-memory databases without C, on top of `oxisqlite` |
 
 ¹ The large jump under `--all-features` is the opt-in `replication` feature
 (PostgreSQL logical replication / CDC), which brings in a substantial
 live-server-gated test suite.
 
-### oxisqlite engine (7)
+### SQLite-compatible engine (1 + 6)
 
-These crates form the in-tree, C-free fork of limbo. They are **internal** —
-consumed by `oxisql-sqlite-compat` and not part of OxiSQL's public surface.
+The engine itself is [`turso_core`](https://crates.io/crates/turso_core) from crates.io.
 
 | Crate | Status | Tests (default / `--all-features`) | Description |
 |-------|--------|-------|-------------|
-| `oxisqlite` | Internal | 38 / 38 | Top-level engine facade / connection entry point |
-| `oxisqlite-core` | Internal | 966 / 963 | Storage engine: B-tree (split), pager, WAL, VDBE, transactions, ROLLBACK, ANALYZE, System-R optimizer, WITHOUT ROWID, triggers, TEMP/ATTACH multi-database |
-| `oxisqlite-ext` | Internal | ² | Built-in extensions / virtual-table glue |
-| `oxisqlite-macros` | Internal | ² | Procedural macros for the engine |
-| `oxisqlite-sqlite3-parser` | Internal | 221 / 221 | SQL parser (pre-generated, no `lemon` C generator) |
-| `oxisqlite-time` | Internal | ² | Pure-Rust date/time helpers (chrono-based) |
-| `oxisqlite-uuid` | Internal | ² | Pure-Rust UUID support |
-
-² No dedicated nextest unit tests of its own — a thin wrapper/extension crate
-over `oxisqlite-core`, validated via `oxisqlite-core`'s integration test suite
-instead (`oxisqlite-macros` additionally carries 3 ignored doctests).
+| `oxisqlite` | Internal | 259 / 268 | The layer on `turso_core`: asynchronous interface, locks between processes, protection against faults |
+| `oxisqlite-core`, `oxisqlite-ext`, `oxisqlite-macros`, `oxisqlite-sqlite3-parser`, `oxisqlite-time`, `oxisqlite-uuid` | **Not used and not published any more** | 1,124 / 1,184 | The engine of OxiSQL 0.1 to 0.4.1, a fork of limbo 0.0.22. It damages databases: see `CHANGELOG.md`, 0.4.2 |
 
 > Two vendored crates are applied via `[patch.crates-io]`: `whoami-patched`
 > (drops `objc2-system-configuration` from the macOS code path, restoring
@@ -417,7 +422,7 @@ instead (`oxisqlite-macros` additionally carries 3 ignored doctests).
 > `bulk::{Compressor, Decompressor}` shim backed by `oxiarc-zstd`, dropping
 > the C-FFI `zstd-sys` crate from the `--all-features` dependency closure).
 > Neither is a workspace member nor published to crates.io — see
-> [The C-free oxisqlite engine](#the-c-free-oxisqlite-engine) and
+> [The SQLite-compatible engine](#the-sqlite-compatible-engine) and
 > [Pure Rust — FFI eliminated](#pure-rust--ffi-eliminated). (A third shim,
 > `rustls-rustcrypto-patched`, fixed RUSTSEC-2026-0104 through 0.3.x; it was
 > removed once the published `oxitls` crate's `oxitls-rustcrypto-provider`
@@ -524,11 +529,10 @@ async fn main() -> Result<(), oxisql::OxiSqlError> {
 }
 ```
 
-### SQLite with full ROLLBACK (now Pure Rust)
+### SQLite
 
-As of 0.1.2 the SQLite path runs on the C-free `oxisqlite` engine and supports
-real transactional `ROLLBACK`. The example below opens an in-memory database via
-the `sqlite` feature and verifies that a rolled-back `INSERT` leaves no rows.
+The example opens a database in memory with the feature `sqlite` and shows that an `INSERT` that is
+rolled back leaves no rows.
 
 ```rust,no_run
 use oxisql::SqliteConnection;
@@ -668,18 +672,15 @@ mapping (DECIMAL, DATETIME(6), JSON, ENUM).
 |----------|-------|
 | URI | `sqlite://path/to/file.db` or `sqlite::memory:` |
 | Feature flag | `sqlite` |
-| Engine | [oxisqlite](#the-c-free-oxisqlite-engine) — C-free fork of [limbo](https://github.com/tursodatabase/limbo) 0.0.22 |
+| Engine | [`turso_core`](#the-sqlite-compatible-engine) below `oxisqlite` |
 | Status | Alpha |
-| ROLLBACK | **Supported** (BEGIN / COMMIT / ROLLBACK, WAL-safe) |
-| Pure Rust | **Yes** — no `libsqlite3`, no `mimalloc`, no `lemon` |
+| Pure Rust | **Yes** — no `libsqlite3`, no C |
 
-The SQLite-compatible backend sits on top of the in-tree `oxisqlite-*` engine.
-Full transactional rollback and UPSERT work. `SAVEPOINT` is fully implemented
-with WAL-based page-state restoration. As of 0.3.3,
-`SqliteConnection::open_from_bytes(bytes)` / `SqliteConnectionBlocking::open_from_bytes(bytes)`
-open a database directly from an in-memory byte buffer — no temporary file —
-mirroring SQLite's `sqlite3_deserialize()`. See
-[Known Limitations](#known-limitations) for current open items.
+Transactions, `SAVEPOINT`, `INSERT … ON CONFLICT`, triggers, temporary tables, `ATTACH`, recursive
+queries, foreign keys and `VACUUM` work. `SqliteConnection::open_from_bytes(bytes)` opens a
+database from an image in memory, without a file. Who can have a file open at the same time, how
+much memory a transaction needs and what several tasks may do with one connection stands in the
+[README of `oxisql-sqlite-compat`](crates/oxisql-sqlite-compat/README.md).
 
 ### DataFusion OLAP (`datafusion://`)
 
@@ -704,7 +705,7 @@ cross-backend OLAP queries (filter / projection / limit pushdown).
 | `postgres` | `postgres://` / `postgresql://` | tokio-postgres | Pure Rust, no libpq |
 | `postgres-replication` | — | `PgReplicationConnection` (not `connect()`-dispatched) | Logical replication (CDC) via `pgoutput`; implies `postgres` |
 | `mysql` | `mysql://` | mysql_async | Pure Rust, no libmysqlclient |
-| `sqlite` | `sqlite://` / `sqlite::memory:` | oxisqlite (C-free) | Pure Rust, no libsqlite3; Alpha |
+| `sqlite` | `sqlite://` / `sqlite::memory:` | `turso_core` (C-free) | Pure Rust, no libsqlite3; Alpha |
 | `redb` | `redb://` | redb B-tree | Persistent embedded; implies `embedded` |
 | `fjall` | `fjall://` | fjall LSM-tree | Persistent embedded; implies `embedded` |
 | `sled` | `sled://` | sled key-value | Persistent embedded; implies `embedded` |
@@ -776,17 +777,12 @@ oxisql (facade crate)
   +-- oxisql-mysql         mysql_async wire client, rustls TLS,
   |                        bulk LOAD DATA, multi-result-sets, binary protocol
   |
-  +-- oxisql-sqlite-compat C-free SQLite-compat (Alpha) — ROLLBACK supported
-  |       |                LRU prepared-statement cache
+  +-- oxisql-sqlite-compat SQLite files and databases in memory, without C (Alpha)
+  |       |                one connection for many tasks, statement cache
   |       |
-  |       +-- oxisqlite                 engine facade / connection entry point
+  |       +-- oxisqlite    asynchronous interface, locks between processes, faults
   |             |
-  |             +-- oxisqlite-core              B-tree, pager, WAL, VDBE, ROLLBACK, ANALYZE, System-R optimizer
-  |             +-- oxisqlite-sqlite3-parser    SQL parser (no lemon C generator)
-  |             +-- oxisqlite-ext               extensions / vtab glue
-  |             +-- oxisqlite-macros            engine procedural macros
-  |             +-- oxisqlite-time              pure-Rust date/time helpers
-  |             +-- oxisqlite-uuid              pure-Rust UUID support
+  |             +-- turso_core    the engine, from crates.io
   |
   +-- oxisql-pool          deadpool-based pools for all backends
   |                        OxidbPool enum, PoolMetrics, PoolConfig
@@ -852,52 +848,28 @@ several backend connections.
 
 ---
 
-## The C-free oxisqlite engine
+## The SQLite-compatible engine
 
-Before 0.1.2, OxiSQL's "Pure Rust SQLite" claim was not actually true: the
-upstream limbo engine transitively pulled in C code. `oxisqlite` fixes that. It
-is an in-tree fork of **limbo 0.0.22**
-(commit `e59c5185ddc2b6451307324042efd81115376df1`, MIT) from which every C
-touchpoint has been excised:
-
-1. **`mimalloc` C allocator** — removed; the engine uses the system/Rust
-   allocator.
-2. **`lemon.c` parser generator** — removed; the generated `parse.rs` /
-   `keywords.rs` are pre-generated and committed, so no C generator runs at build
-   time.
-3. **`built` / `git2` build-info** — removed; build metadata is hardcoded as
-   `const`s instead of being collected by a C-backed build script.
-
-Because all three are gone, the workspace builds with the C compiler disabled:
+The feature `sqlite` stands on [`turso_core`](https://crates.io/crates/turso_core) 0.9.0-pre.10 (MIT), the
+engine of [Turso Database](https://github.com/tursodatabase/turso): SQLite's file format and its SQL,
+written in Rust. OxiSQL leaves out its default feature `simd`, which is C, and uses its feature
+`pure-rust-crypto`:
 
 ```text
 CC=/usr/bin/false cargo build --workspace   # → exit 0
 ```
 
-### Engine crates
+`oxisqlite` puts the asynchronous interface on it and takes care of what an engine leaves to its
+caller: locks that other programs understand, results that stay whole while the connection writes,
+a page cache that grows with the transaction, and errors instead of panics.
 
-| Crate | Role | ~LOC |
-|-------|------|-----:|
-| `oxisqlite` | Engine facade / connection entry point | 2,400 |
-| `oxisqlite-core` | Storage engine: B-tree, pager, WAL, VDBE, transactions, ROLLBACK | 88,000 |
-| `oxisqlite-ext` | Built-in extensions / virtual-table glue | 1,300 |
-| `oxisqlite-macros` | Procedural macros for the engine | 1,000 |
-| `oxisqlite-sqlite3-parser` | SQL parser (pre-generated, no `lemon`) | 16,400 |
-| `oxisqlite-time` | Pure-Rust date/time helpers | 1,600 |
-| `oxisqlite-uuid` | Pure-Rust UUID support | 137 |
+Until 0.4.1 the engine was OxiSQL's own fork of an early state of the same project, **limbo 0.0.22**
+(commit `e59c5185ddc2b6451307324042efd81115376df1`, MIT), without its C parts. That fork damages
+databases (`CHANGELOG.md`, 0.4.2). Its six crates (`oxisqlite-core` and the others) are still in this
+repository, are used by nothing in it, and are not published any more: 0.4.1 is their last version.
 
-### Fork lineage & licensing
-
-- Base: limbo 0.0.22 (`e59c5185`, MIT).
-- ROLLBACK machinery: ported from `turso_core` 0.7.0-pre.5 (MIT).
-- The GPL `julian_day_converter` dependency was replaced by an inline,
-  chrono-based pure-Rust implementation
-  (`oxisqlite-core/functions/julian_day.rs`); the `cfg_block` crate was dropped.
-- `deny.toml` allows the engine's licenses (Zlib, Unicode-3.0, MPL-2.0,
-  CDLA-Permissive-2.0); `cargo deny check licenses bans sources` passes.
-
-The full lineage and third-party attributions are recorded in the root
-[`NOTICE`](NOTICE).
+The lineage and third-party attributions are recorded in the root [`NOTICE`](NOTICE);
+`deny.toml` lists the licences that are allowed, and `cargo deny check licenses bans sources` passes.
 
 ---
 
@@ -910,7 +882,7 @@ dependency is replaced by a Pure-Rust equivalent:
 |----------------|-------------|
 | `libpq` | `tokio-postgres` (Pure Rust) |
 | `libmysqlclient` | `mysql_async` (Pure Rust) |
-| `libsqlite3` (via `rusqlite-sys`) | `oxisqlite` (C-free fork of limbo; Pure Rust) |
+| `libsqlite3` (via `rusqlite`) | `turso_core` below `oxisqlite` (Pure Rust) |
 | `libssl` / `native-tls` / `ring` | OxiTLS (`oxitls`) + its `oxitls-rustcrypto-provider` fork |
 
 The TLS provider is additionally hardened against RUSTSEC-2026-0104 (a
@@ -920,7 +892,7 @@ webpki-free by construction, so the vulnerable code path simply isn't in the
 dependency graph. (Through 0.3.x this was closed by a vendored
 `rustls-rustcrypto-patched` shim applied via `[patch.crates-io]`; that shim
 was retired once `oxitls-rustcrypto-provider` absorbed the fix upstream of
-this workspace. `rustls-webpki` itself also now resolves to 0.103.13 via the
+this workspace. `rustls-webpki` itself also now resolves to 0.103.17 via the
 normal dependency graph — RUSTSEC-2026-0104 affected the 0.102.x line —
 confirmed via `Cargo.lock`.)
 
@@ -933,18 +905,21 @@ cargo build --workspace                      # → 0 warnings
 cargo deny check licenses bans sources       # → PASS
 ```
 
-`cargo audit` currently reports 3 vulnerabilities and 4 unmaintained-crate
-warnings, none with a fix applied yet. Only one touches OxiSQL's production
-surface: `rsa` 0.9.10's Marvin Attack timing side-channel (RUSTSEC-2023-0071,
-medium severity, no safe upgrade exists), pulled in via `oxitls`'s
-`oxitls-rustcrypto-provider` fork for the PostgreSQL/MySQL TLS path. The
-other two vulnerabilities — `quick-xml`
-0.26.0 (RUSTSEC-2026-0194, RUSTSEC-2026-0195, both high severity) — are
-reachable only through `oxisqlite-core`'s dev-only `pprof`/`inferno` benchmark
-dependency (the `FlamegraphProfiler` utility), never through a production
-build. The 4 unmaintained-but-not-vulnerable crates are `paste`,
-`rustls-pemfile`, `fxhash`, and `instant` (the latter two via `sled` →
-`oxisql-embedded`).
+With `--all-features` the licence check names two crates below `fjall` (feature `fjall`) that `deny.toml`
+does not list: `varint-rs` (0BSD) and `xxhash-rust` (BSL-1.0, the Boost licence).
+
+Known vulnerabilities in the dependencies, with the newest versions that fit (2026-12-28). Three of the crates come with
+the TLS of the PostgreSQL and MySQL drivers, below `oxitls-rustcrypto-provider` 0.3.0, and need a new version of it:
+
+- `rsa` 0.9.10, RUSTSEC-2023-0071 (Marvin Attack): not reachable, see below. No repaired version exists.
+- `crypto-bigint` 0.5.5, RUSTSEC-2026-0387 (operations whose time can depend on secrets): below `p256` 0.13 and `p384` 0.13,
+  which make the one-time key of a connection when the server chooses one of these curves instead of X25519. Repaired in 0.7.6.
+- `curve25519-dalek` 4.1.4, RUSTSEC-2026-0620 (wrong results with AVX-512): only when built with a nightly compiler and run
+  on a processor with AVX-512; a valid Ed25519 signature can then be refused. Repaired in 5.1.0.
+- `quick-xml` 0.26.0, RUSTSEC-2026-0194 and RUSTSEC-2026-0195: only in the benchmarks of `oxisqlite-core`, never in a program.
+
+Not maintained any more, without a known vulnerability: `chrono`, `chrono-tz`, `paste`, `rustls-pemfile`, `humantime`,
+`bitmaps`, `im`, `sized-chunks`, and below `sled` `fxhash` and `instant`.
 
 #### SECURITY: RUSTSEC-2023-0071 (Marvin Attack) is unreachable in OxiSQL
 
@@ -983,26 +958,13 @@ TLS-server or mTLS-client-auth code path.
 
 These are OxiSQL's own roadmap items, not upstream blockers:
 
-- **SAVEPOINT** is fully implemented in oxisqlite with WAL-based page-state restoration.
-- **Row triggers** (`CREATE TRIGGER` / `DROP TRIGGER`) are implemented: all six
-  `BEFORE`/`AFTER` × `INSERT`/`UPDATE`/`DELETE` combinations fire per row, with
-  `WHEN` guards, `UPDATE OF (cols)` filtering, `OLD.*`/`NEW.*` references, and
-  `RAISE(ABORT|FAIL|ROLLBACK|IGNORE)`. Triggers persist in `sqlite_schema` and
-  survive a reopen. Four limitations remain, each a typed error rather than a
-  silent difference: a `SELECT` body command is supported only in the
-  `SELECT RAISE(...)` form; `CREATE TEMP TRIGGER` needs the not-yet-implemented
-  temp schema; `INSTEAD OF` triggers are stored but cannot fire while writing
-  through a view is itself rejected; and `ABORT`/`FAIL`/`ROLLBACK` all discard
-  the same amount of uncommitted work, because the engine has no statement
-  journal (which is already true of its `NOT NULL`/`UNIQUE` failures).
-- **`ATTACH` / `DETACH DATABASE` and `TEMP` tables** are not implemented; both
-  are clean parse-time rejections. They share one prerequisite (a
-  per-connection multi-database pager plus a second catalog namespace) and are
-  tracked to land together — see `TODO.md` Q11b/Q11d.
-- **Prepared-statement cache** is active; `Statement::reset()` correctly clears change counts; the compat layer re-prepares transparently on `SchemaChanged`.
+- **SQLite files:** a program that writes a file has it for itself until it closes it; two programs
+  that read can share it. A statement runs on the thread that polls it. A transaction needs about 2.5
+  times the memory of what it changes. Locking of files on Windows has been compiled only and never run. See the
+  [README of `oxisql-sqlite-compat`](crates/oxisql-sqlite-compat/README.md) for all limits.
 - **PostgreSQL / MySQL live-server tests** are `#[ignore]`-gated and require an
   accessible server. All non-live unit and compile-time tests pass without
-  external services (31 skipped tests workspace-wide under default features,
+  external services (30 skipped tests workspace-wide under default features,
   90 under `--all-features` — the difference is mostly the newly-gated
   PostgreSQL logical-replication tests — almost all live-server-gated, with a
   handful of fuzz/stress cases).
@@ -1015,7 +977,7 @@ See [`TODO.md`](TODO.md) for the full, tracked roadmap.
 
 Licensed under the **Apache License, Version 2.0**.
 See [`LICENSE`](LICENSE) for the full text and [`NOTICE`](NOTICE) for the
-oxisqlite fork lineage and third-party attributions.
+lineage of `oxisqlite` and third-party attributions.
 
-Copyright © 2024–2026 COOLJAPAN OU (Team Kitasan).
+Copyright © 2024–2026 COOLJAPAN OU (Team KitaSan).
 Repository: <https://github.com/cool-japan/oxisql>

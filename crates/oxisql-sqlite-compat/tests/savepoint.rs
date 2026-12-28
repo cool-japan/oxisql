@@ -342,3 +342,39 @@ async fn test_nested_savepoint_correct_row_count_file() {
     let _ = std::fs::remove_file(&db_path);
     let _ = std::fs::remove_file(tmp_dir.join("oxisql_sp_test.db-wal"));
 }
+
+/// The methods of the trait do the same as the statements.
+#[tokio::test]
+async fn test_savepoint_methods() {
+    let conn = open_with_table().await;
+    let mut tx = conn.transaction().await.expect("begin");
+    let insert = "INSERT INTO t VALUES ($1)";
+    tx.execute(insert, &[&1i64]).await.expect("insert");
+    tx.savepoint("outer").await.expect("savepoint");
+    tx.execute(insert, &[&2i64]).await.expect("insert");
+    // Any name will do.
+    tx.savepoint("in \"ner\"").await.expect("savepoint");
+    tx.execute(insert, &[&3i64]).await.expect("insert");
+    tx.release_savepoint("in \"ner\"").await.expect("release");
+    tx.savepoint("again").await.expect("savepoint");
+    tx.execute("DELETE FROM t", &[]).await.expect("delete");
+    tx.rollback_to_savepoint("again")
+        .await
+        .expect("roll back to it");
+    assert!(
+        tx.release_savepoint("in \"ner\"").await.is_err(),
+        "it is gone"
+    );
+    tx.commit().await.expect("commit");
+    assert_eq!(count_rows(&conn).await, 3);
+
+    let mut tx = conn.transaction().await.expect("begin");
+    tx.savepoint("outer").await.expect("savepoint");
+    tx.execute(insert, &[&4i64]).await.expect("insert");
+    tx.rollback_to_savepoint("outer")
+        .await
+        .expect("roll back to it");
+    tx.execute(insert, &[&5i64]).await.expect("insert");
+    tx.commit().await.expect("commit");
+    assert_eq!(count_rows(&conn).await, 4);
+}

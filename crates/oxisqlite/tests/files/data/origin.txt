@@ -1,0 +1,227 @@
+How the files in this directory were made (2026-12-27). Nobody can make those of the earlier versions again with this
+version, so do not replace them.
+
+The mark of OxiSQL 0.1.2 to 0.4.1 are the bytes 48 to 51 of a file, which hold -2000 there. SQLite writes 0.
+
+
+FILES OF SQLITE 3.54.1, `PRAGMA page_size = 512`
+
+search.db (journal mode DELETE)
+  PRAGMA user_version = 7;
+  CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT UNIQUE, body TEXT, r REAL);
+  CREATE INDEX notes_body ON notes (body);
+  CREATE VIRTUAL TABLE docs USING fts5 (title, body, content='notes', content_rowid='id');
+  CREATE TRIGGER notes_in AFTER INSERT ON notes
+    BEGIN INSERT INTO docs (rowid, title, body) VALUES (new.id, new.title, new.body); END;
+  CREATE VIEW titles AS SELECT id, title FROM notes;
+  INSERT INTO notes VALUES (1, 'one', 'b', 1), (2, 'two', 'a', 2.5), (3, 'Three', NULL, -0.5);
+
+keys.db (journal mode DELETE)
+  CREATE TABLE pair (b TEXT, a INTEGER, v REAL, PRIMARY KEY (a, b)) WITHOUT ROWID;
+  CREATE INDEX pair_v ON pair (v);
+  CREATE TABLE item (id INTEGER PRIMARY KEY, a INTEGER, name TEXT UNIQUE);
+  CREATE VIEW both AS SELECT item.name, pair.b, pair.v FROM item JOIN pair ON pair.a = item.a;
+  INSERT INTO pair VALUES ('x', 1, 2), ('y', 1, 2.5), ('x', 2, NULL), ('z', 3, 2);
+  INSERT INTO item VALUES (1, 1, 'first'), (2, 1, 'second'), (3, 3, 'third');
+
+keys-log.db (journal mode WAL): the same, and these two in the log beside it, copied while SQLite had the file open
+  INSERT INTO pair VALUES ('new', 4, 7);
+  INSERT INTO item VALUES (4, 4, 'fourth');
+
+unread.db (journal mode DELETE)
+  CREATE TABLE sums (a INTEGER PRIMARY KEY, b INTEGER, twice INTEGER AS (b * 2)) WITHOUT ROWID;
+  CREATE TABLE codes (code TEXT, v INTEGER, PRIMARY KEY (code COLLATE NOCASE)) WITHOUT ROWID;
+  CREATE TABLE kept (a INTEGER PRIMARY KEY, b INTEGER, thrice INTEGER AS (b * 3) STORED) WITHOUT ROWID;
+  CREATE TABLE item (id INTEGER PRIMARY KEY, name TEXT UNIQUE);
+  CREATE VIEW all_sums AS SELECT name, twice FROM item JOIN sums ON a = id;
+  CREATE TRIGGER item_in AFTER INSERT ON item BEGIN INSERT INTO sums (a, b) VALUES (new.id, 0); END;
+  INSERT INTO item VALUES (1, 'one'), (2, 'two');
+  UPDATE sums SET b = a + 5;
+  INSERT INTO codes VALUES ('a', 1), ('B', 2);
+  INSERT INTO kept (a, b) VALUES (1, 5), (2, 6);
+  CREATE TRIGGER code_in AFTER INSERT ON codes BEGIN DELETE FROM item WHERE name = new.code; END;
+
+views.db (journal mode DELETE)
+  CREATE TABLE a (x INT PRIMARY KEY, y TEXT);
+  CREATE TABLE b (x INT, z REAL);
+  CREATE VIEW joined AS SELECT * FROM a JOIN b USING (x);
+  CREATE VIEW lost AS SELECT * FROM a JOIN gone USING (x);
+  CREATE TABLE gone (x);
+  DROP TABLE gone;
+  DROP TABLE b;
+  CREATE TABLE b (x INT, z REAL, w TEXT);
+  CREATE VIEW twice (m, m) AS SELECT x, y FROM a;
+  CREATE TRIGGER joined_in INSTEAD OF INSERT ON joined BEGIN INSERT INTO a VALUES (new.x, new.y); END;
+  CREATE TABLE child (id INTEGER PRIMARY KEY, parent INT REFERENCES a (x) ON DELETE CASCADE NOT NULL,
+    note TEXT NOT NULL NULL, without TEXT);
+  CREATE INDEX some ON a (y) WHERE y > 'a' COLLATE NOCASE;
+  INSERT INTO a VALUES (1, 'one'), (2, 'TWO');
+  INSERT INTO b VALUES (1, 1.5, 'w');
+  INSERT INTO child VALUES (7, 1, 'n', 'o');
+
+definitions.db (journal mode DELETE)
+  CREATE TABLE "Two Words" (Id INTEGER(11) PRIMARY KEY, "order" TEXT COLLATE NOCASE UNIQUE, x INT,
+    UNIQUE (x DESC, "order"));
+  CREATE TABLE quoted (k "INTEGER" PRIMARY KEY, v);
+  CREATE TABLE late (b TEXT, a TEXT, UNIQUE (b, a), PRIMARY KEY (a));
+  CREATE TABLE counted (id INTEGER PRIMARY KEY AUTOINCREMENT, a INT, twice INT GENERATED ALWAYS AS (a * 2) STORED,
+    half REAL AS (a / 2.0));
+  CREATE TABLE strict (a INT NOT NULL, b ANY) STRICT;
+  CREATE INDEX "An Index" ON "Two Words" (x DESC, "order" COLLATE RTRIM) WHERE x > 1;
+  CREATE INDEX lowered ON late (lower(b));
+  CREATE INDEX counted_twice ON counted (twice);
+  CREATE VIEW Names AS SELECT "order" AS name FROM "Two Words";
+  CREATE TRIGGER Log AFTER DELETE ON late BEGIN INSERT INTO strict VALUES (1, old.a); END;
+  INSERT INTO "Two Words" VALUES (5, 'Five', 1), (6, 'six', 2), (7, NULL, 3);
+  INSERT INTO quoted VALUES (3, 'c'), (1, 'a');
+  INSERT INTO late VALUES ('b1', 'a1'), ('B2', 'a2');
+  INSERT INTO counted (a) VALUES (3), (4);
+  DELETE FROM counted WHERE id = 2;
+  INSERT INTO strict VALUES (1, 'x'), (2, 2.5);
+
+compact.db (page size 512, journal mode DELETE)
+  PRAGMA auto_vacuum = FULL;
+  CREATE TABLE item (id INTEGER PRIMARY KEY, name TEXT UNIQUE, note TEXT);
+  CREATE INDEX item_note ON item (note);
+  INSERT INTO item VALUES (1, 'first', 'b'), (2, 'second', 'a'), (3, 'third', NULL), (4, 'fourth', 'c');
+    and twenty more with the ids 11 to 30, the names "more 1" to "more 20" and 80 times "0"
+  DELETE FROM item WHERE id > 20;
+
+format1.db, format1-desc.db (page size 512, journal mode DELETE, SQLITE_DBCONFIG_LEGACY_FILE_FORMAT on)
+  CREATE TABLE item (id INTEGER PRIMARY KEY, name TEXT, desc TEXT);
+  CREATE INDEX item_desc ON item (desc);
+  CREATE TABLE number (id INTEGER, PRIMARY KEY (id DESC));
+  INSERT INTO item VALUES (1, 'first', 'b'), (2, 'second', 'a'), (3, 'third', NULL), (4, 'fourth', 'c');
+  INSERT INTO number VALUES (7), (5);
+    and only in the second one
+  CREATE INDEX item_down ON item (name DESC);
+
+roads.gpkg (journal mode DELETE)
+  A GeoPackage with one layer of eight made-up features, with the tables, the spatial index
+  `CREATE VIRTUAL TABLE "rtree_roads_geom" USING rtree(id, minx, maxx, miny, maxy)` and the triggers that GDAL gives such a
+  file. `sqlite_schema` in the file has all of the statements. The rows of the index were inserted directly.
+
+
+FILES OF EARLIER VERSIONS, written by programs with the published crate `oxisql-sqlite-compat` of that version. `?` is a
+bound parameter.
+
+0.1.5.db, 0.2.1.db, 0.3.4.db, 0.4.1.db (each by the version in its name)
+  CREATE TABLE tiles (id INTEGER PRIMARY KEY AUTOINCREMENT, zoom_level INTEGER NOT NULL, tile_column INTEGER NOT NULL,
+    tile_row INTEGER NOT NULL, tile_data BLOB NOT NULL, UNIQUE (zoom_level, tile_column, tile_row));
+  INSERT INTO tiles (zoom_level, tile_column, tile_row, tile_data) VALUES (?, ?, ?, ?);
+    eight times: 1, 0 to 1, 0 to 3, and the text "1/column/row"
+  CREATE TABLE "My Users" (Email TEXT PRIMARY KEY, Name TEXT, Age INTEGER, UNIQUE (Name, Age));
+  INSERT INTO "My Users" VALUES ('a@x', 'Ann', 30);
+  INSERT INTO "My Users" VALUES ('b@x', 'Bob', 25);
+  CREATE TABLE Values_ (n INTEGER, t TEXT, r REAL);
+  INSERT INTO Values_ VALUES (?, ?, ?);
+    twice: the text "5", the integers 7 and 2; and NULL, the text "x", 0.5
+  CREATE INDEX Values_n ON Values_ (n);
+  CREATE VIEW Names AS SELECT Name FROM "My Users";
+    0.1.5 and 0.2.1 refuse this one
+
+killed.db (0.4.1): the same statements, and the program was killed instead of closing the database
+
+bag.db3 (0.4.1): the tables of a ROS 2 bag, in which those versions make no mistake
+  CREATE TABLE schema (schema_version INTEGER PRIMARY KEY, ros_distro TEXT NOT NULL);
+  INSERT INTO schema VALUES (4, 'jazzy');
+  CREATE TABLE topics (id INTEGER PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, serialization_format TEXT NOT NULL);
+  INSERT INTO topics VALUES (1, '/imu', 'sensor_msgs/msg/Imu', 'cdr');
+  CREATE TABLE messages (id INTEGER PRIMARY KEY, topic_id INTEGER NOT NULL, timestamp INTEGER NOT NULL, data BLOB NOT NULL);
+  CREATE INDEX timestamp_idx ON messages (timestamp ASC);
+  INSERT INTO messages (topic_id, timestamp, data) VALUES (?, ?, ?);
+    eight times: 1, 1000 to 8000, and the texts "m1" to "m8"
+
+texts.db (0.4.1): texts in columns that hold numbers for SQLite
+  CREATE TABLE codes (id INTEGER PRIMARY KEY, code STRING, price DECIMAL(10,2));
+  INSERT INTO codes VALUES (?, ?, ?);
+    twice: 1 and the texts "007" and "2.50"; 2 and the texts "A7" and "3"
+
+doubles.db (0.4.1): 7 and "7" were two values for that version, and are one in a column for texts
+  CREATE TABLE names (id INTEGER PRIMARY KEY, code TEXT UNIQUE);
+  INSERT INTO names VALUES (?, ?);
+    three times: 1 and the text "7"; 2 and the text "b"; 3 and the integer 7
+
+without.db (0.4.1)
+  CREATE TABLE pair (a INTEGER, b TEXT, v REAL, PRIMARY KEY (a, b)) WITHOUT ROWID;
+  INSERT INTO pair VALUES (?, ?, ?);
+    twice: 1, "x", 2.5; and 1, "a" and the integer 7
+
+grown.db (0.4.1): compact.db (see above), and fifteen rows by that version
+  INSERT INTO item VALUES (?, ?, ?);
+    the integers 30 to 44, the texts "new 30" to "new 44", and 80 times "0"
+
+unreadable.db (0.4.1)
+  CREATE TABLE t (a INTEGER, "table" TEXT);
+  INSERT INTO t VALUES (1, 'x');
+  ALTER TABLE t ADD COLUMN b INTEGER;
+    ends with an error, but the text that it has written for the table, which nobody can read, stays in the database
+  UPDATE t SET a = 5;
+
+alias.db (0.4.1)
+  CREATE TABLE five (a INTEGER(5) PRIMARY KEY, b TEXT);
+  INSERT INTO five VALUES (7, 'seven'), (3, 'three');
+  CREATE TABLE down (a INTEGER PRIMARY KEY DESC, b TEXT UNIQUE);
+  INSERT INTO down VALUES (9, 'nine'), (4, 'four');
+  CREATE TABLE quoted (a "INTEGER" PRIMARY KEY, b TEXT);
+  INSERT INTO quoted VALUES (6, 'six'), (2, 'two');
+  CREATE TABLE named ("x.y" INTEGER, b INTEGER);
+  CREATE UNIQUE INDEX named_xy ON named ("x.y");
+  CREATE INDEX named_b ON named ("x.y", b DESC);
+  INSERT INTO named VALUES (1, 10), (2, 20);
+
+dropped.db (0.4.1)
+  CREATE TABLE kept (a INTEGER, b TEXT, UNIQUE (b, a));
+  INSERT INTO kept VALUES (1, NULL), (1, NULL), (NULL, 'x'), (2, 'y');
+  CREATE TABLE Secret (a INTEGER, b TEXT);
+  INSERT INTO Secret VALUES (1, 'the text of a dropped table');
+  CREATE TRIGGER secret_in AFTER INSERT ON Secret BEGIN INSERT INTO kept VALUES (9, 'nine'); END;
+  DROP TABLE Secret;
+  CREATE VIEW Names AS SELECT b FROM kept;
+  CREATE TABLE large (a TEXT);
+  INSERT INTO large VALUES (9000 times 'm'), (9000 times 'n');
+  DROP TABLE large;
+  CREATE TABLE Before (a INTEGER);
+  CREATE TRIGGER before_in AFTER INSERT ON Before BEGIN INSERT INTO kept VALUES (new.a, 'eight'); END;
+  INSERT INTO Before VALUES (7);
+  ALTER TABLE Before RENAME TO Later;
+    the row of Secret and its trigger stay in the file, there are free pages, and the trigger still names Before
+"
+rowid-keys.db (0.4.1)
+  CREATE TABLE eleven (k INTEGER(11) PRIMARY KEY UNIQUE, b TEXT UNIQUE, UNIQUE (b DESC), UNIQUE (b));
+  INSERT INTO eleven VALUES (7, 'seven'), (3, 'three');
+  CREATE TABLE down (k INTEGER PRIMARY KEY DESC, b TEXT, UNIQUE (b), UNIQUE (b, k DESC), UNIQUE (b DESC));
+  INSERT INTO down VALUES (9, 'nine'), (4, 'four');
+  CREATE TABLE same (k INTEGER PRIMARY KEY DESC UNIQUE, b TEXT);
+  INSERT INTO same VALUES (5, 'five');
+
+several-keys.db (0.4.1)
+  CREATE TABLE members (tenant TEXT NOT NULL, id INTEGER, name TEXT, PRIMARY KEY (tenant, id));
+  INSERT INTO members VALUES ('a', 1, 'one');
+  INSERT INTO members VALUES ('a', 2, 'two');
+  INSERT INTO members VALUES ('b', 1, 'three');
+  ALTER TABLE members ADD COLUMN active INTEGER DEFAULT 1;
+  INSERT INTO members VALUES ('b', 2, 'four', 0);
+  CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID;
+  INSERT INTO settings VALUES ('size', '12');
+  INSERT INTO settings VALUES ('font', 'serif');
+  ALTER TABLE settings ADD COLUMN changed INTEGER DEFAULT 0;
+    ADD COLUMN has written the definitions anew: members has a PRIMARY KEY behind each of two columns, settings no WITHOUT ROWID
+
+later-default.db (0.1.5)
+  CREATE TABLE pairs (A INTEGER, b TEXT, PRIMARY KEY (A, b));
+  INSERT INTO pairs VALUES (1, 'x');
+  INSERT INTO pairs VALUES (2, 'x');
+  INSERT INTO pairs VALUES (3, 'y');
+  ALTER TABLE pairs ADD COLUMN added INTEGER DEFAULT '7';
+  INSERT INTO pairs VALUES (4, 'z', 8);
+    ADD COLUMN has written the definition anew, and the column with a capital is no longer in the key
+
+keys-of-sqlite.db (0.4.1, and then SQLite)
+  CREATE TABLE first (a INTEGER);
+  INSERT INTO first VALUES (1);
+  with SQLite:
+  CREATE TABLE five (k INTEGER(5) PRIMARY KEY, b TEXT);
+  INSERT INTO five (b) VALUES ('one'), ('two');
+  CREATE TABLE down (k INTEGER PRIMARY KEY DESC, b TEXT UNIQUE);
+  INSERT INTO down (b) VALUES ('one'), ('two');

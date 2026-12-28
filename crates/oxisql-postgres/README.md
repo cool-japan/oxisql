@@ -348,7 +348,7 @@ backend, connection pool, migrations, and DataFusion integration.
 
 ## License
 
-Apache-2.0 — Copyright © 2024–2026 COOLJAPAN OU (Team Kitasan).
+Apache-2.0 — Copyright © 2024–2026 COOLJAPAN OU (Team KitaSan).
 
 [`PgConnection`]: https://docs.rs/oxisql-postgres
 [`tokio-postgres`]: https://crates.io/crates/tokio-postgres

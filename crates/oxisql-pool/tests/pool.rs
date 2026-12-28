@@ -500,7 +500,7 @@ mod embedded_tests {
 
 // ── sqlite (always runs when feature = "sqlite") ─────────────────────────────
 //
-// `new_sqlite_pool` is async (Limbo backend uses async open); call sites must
+// `new_sqlite_pool` is async (a file is opened asynchronously); call sites must
 // `.await` the constructor.
 
 #[cfg(feature = "sqlite")]
@@ -598,6 +598,133 @@ mod sqlite_tests {
         let conn2 = pool.get().await.expect("second simultaneous connection");
         drop(conn1);
         drop(conn2);
+    }
+
+    /// Someone has sent `BEGIN` and never `COMMIT`. The next one who gets the
+    /// connection must not work inside of that transaction.
+    #[tokio::test]
+    async fn test_sqlite_pool_rolls_back_a_forgotten_transaction() {
+        use oxisql_core::{Connection, Value};
+        let pool: SqlitePool = new_sqlite_pool(":memory:", 1).await.expect("pool");
+        {
+            let conn = pool.get().await.expect("get");
+            conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY)", &[])
+                .await
+                .expect("create table");
+            conn.execute("BEGIN", &[]).await.expect("begin");
+            conn.execute("INSERT INTO t VALUES (1)", &[])
+                .await
+                .expect("insert");
+        }
+        let conn = pool.get().await.expect("get again");
+        let rows = conn.query("SELECT id FROM t", &[]).await.expect("select");
+        assert!(rows.is_empty(), "{rows:?}");
+        let mut tx = conn.transaction().await.expect("no transaction is open");
+        tx.execute("INSERT INTO t VALUES (2)", &[])
+            .await
+            .expect("insert");
+        tx.commit().await.expect("commit");
+        let rows = conn.query("SELECT id FROM t", &[]).await.expect("select");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].get_by_index(0), Some(&Value::I64(2)));
+    }
+
+    /// A connection that somebody still works with, through a clone, is not
+    /// given to anybody else.
+    #[tokio::test]
+    async fn test_sqlite_pool_leaves_a_connection_to_its_clone() {
+        use oxisql_core::Connection;
+        let pool: SqlitePool = new_sqlite_pool(":memory:", 1).await.expect("pool");
+        let conn = pool.get().await.expect("get");
+        let kept = (*conn).clone();
+        kept.execute("CREATE TABLE t (id INTEGER PRIMARY KEY)", &[])
+            .await
+            .expect("create table");
+        let mut tx = kept.transaction().await.expect("begin");
+        drop(conn);
+        let other = pool.get().await.expect("a new connection");
+        let of_the_first = other.query("SELECT * FROM t", &[]).await;
+        assert!(of_the_first.is_err(), "another database in memory");
+        tx.execute("INSERT INTO t VALUES (1)", &[])
+            .await
+            .expect("insert");
+        tx.commit().await.expect("commit");
+    }
+
+    /// Many tasks with the connections of one pool on one file: writers wait
+    /// for each other, nobody loses a row, and every reader sees a state in
+    /// which the sum is right.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn test_sqlite_pool_with_many_connections_on_a_file() {
+        use oxisql_core::{Connection, OxiSqlError, Value};
+        use std::sync::Arc;
+        let directory = std::env::temp_dir().join(format!(
+            "oxisql-pool-{}-{:?}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+        ));
+        std::fs::create_dir(&directory).expect("directory");
+        let path = directory.join("many.db");
+        let path = path.to_str().expect("a path in UTF-8");
+        let pool: Arc<SqlitePool> = Arc::new(new_sqlite_pool(path, 40).await.expect("pool"));
+        {
+            let conn = pool.get().await.expect("get");
+            conn.execute_batch(
+                "CREATE TABLE account (id INTEGER PRIMARY KEY, amount INTEGER); \
+                 CREATE INDEX amounts ON account (amount); \
+                 INSERT INTO account VALUES (1, 1000), (2, 1000), (3, 1000)",
+            )
+            .await
+            .expect("schema");
+        }
+        let tasks: Vec<_> = (0i64..80)
+            .map(|i| {
+                let pool = pool.clone();
+                tokio::spawn(async move {
+                    let conn = pool.get().await.expect("get");
+                    if i % 2 == 0 {
+                        let rows = conn.query("SELECT sum(amount) FROM account", &[]).await?;
+                        assert_eq!(rows[0].get_by_index(0), Some(&Value::I64(3000)));
+                        return Ok(());
+                    }
+                    let mut tx = conn.transaction().await?;
+                    let change = "UPDATE account SET amount = amount + $1 WHERE id = $2";
+                    tx.execute(change, &[&-i, &(i % 3 + 1)]).await?;
+                    tokio::task::yield_now().await;
+                    tx.execute(change, &[&i, &((i + 1) % 3 + 1)]).await?;
+                    if i % 5 == 0 {
+                        tx.rollback().await
+                    } else {
+                        tx.commit().await
+                    }
+                })
+            })
+            .collect();
+        for task in tasks {
+            let answer: Result<(), OxiSqlError> = task.await.expect("task");
+            answer.expect("transaction");
+        }
+        let mut expected = [1000i64; 3];
+        for i in (1..80).step_by(2).filter(|i| i % 5 != 0) {
+            expected[(i % 3) as usize] -= i;
+            expected[((i + 1) % 3) as usize] += i;
+        }
+        let conn = pool.get().await.expect("get");
+        for from in ["account NOT INDEXED", "account INDEXED BY amounts"] {
+            let sql = format!("SELECT id, amount FROM {from} WHERE amount > -100000 ORDER BY id");
+            let rows = conn.query(&sql, &[]).await.expect("select");
+            let found: Vec<_> = rows.iter().map(|row| row.values().to_vec()).collect();
+            let expected = (1..).zip(expected);
+            let expected: Vec<_> = expected
+                .map(|(id, amount)| vec![Value::I64(id), Value::I64(amount)])
+                .collect();
+            assert_eq!(found, expected, "{from}");
+        }
+        drop(conn);
+        drop(pool);
+        std::fs::remove_dir_all(&directory).expect("remove the directory");
     }
 
     /// Verify that `new_sqlite_compat_pool_with_config` with `min_idle = 0`

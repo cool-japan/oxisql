@@ -32,4 +32,4 @@ welcome a heads-up so we can track and update our dependency pins.
 
 ## Maintainer
 
-COOLJAPAN OU (Team Kitasan)
+COOLJAPAN OU (Team KitaSan)

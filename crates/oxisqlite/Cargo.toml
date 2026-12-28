@@ -20,10 +20,10 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "oxisqlite Pure-Rust SQLite-compatible engine (C-free fork of limbo)"
+description = "Pure-Rust SQLite-compatible database (no libsqlite3, no C) with an asynchronous interface, on the engine turso_core"
 readme = "README.md"
 categories = ["database", "embedded"]
-keywords = ["sqlite", "sql", "database", "embedded", "limbo"]
+keywords = ["sqlite", "sql", "database", "embedded", "pure-rust"]
 license.workspace = true
 repository.workspace = true
 
@@ -39,15 +39,29 @@ path = "examples/example.rs"
 name = "integration_tests"
 path = "tests/integration_tests.rs"
 
-# Use oxisqlite-core's pure, std-blocking default I/O backend so the default
-# dependency closure stays free of `-sys` crates. The native event-loop /
-# io_uring backends are opt-in via the forwarding features below.
-[dependencies.limbo_core]
-package = "oxisqlite-core"
-version = "0.4.2"
-path = "../oxisqlite-core"
+[[test]]
+name = "files"
+path = "tests/files/main.rs"
+
+[dependencies.turso_core]
+workspace = true
+
+[dependencies.turso_sqlite]
+workspace = true
+
+[dependencies.turso_macros]
+workspace = true
 
 [dependencies.thiserror]
+workspace = true
+
+[target."cfg(unix)".dependencies.libc]
+workspace = true
+
+[target."cfg(all(target_family = \"wasm\", target_os = \"unknown\"))".dependencies.js-sys]
+workspace = true
+
+[target."cfg(all(target_family = \"wasm\", target_os = \"unknown\"))".dependencies.wasm-bindgen]
 workspace = true
 
 [dev-dependencies.tempfile]
@@ -58,11 +72,10 @@ workspace = true
 features = ["full"]
 
 [features]
-index_experimental = ["limbo_core/index_experimental"]
-# Opt-in: native epoll/kqueue event-loop I/O backend (pulls platform `-sys`
-# crates, e.g. linux-raw-sys; see oxisqlite-core). Off by default.
-native-io = ["limbo_core/native-io"]
-# Opt-in: Linux io_uring backend (implies native-io). Off by default.
-io_uring = ["limbo_core/io_uring"]
-# Opt-in: dynamic (dlopen) SQL extension loading. Off by default.
-load-extension = ["limbo_core/load-extension"]
+# `SELECT load_extension('...')` loads extensions of the engine from dynamic libraries. Off by default.
+load-extension = []
+# Without effect since 0.4.2, kept for those who name them: indexes always work, and the files are read and written with
+# the calls of the standard library.
+index_experimental = []
+native-io = []
+io_uring = []

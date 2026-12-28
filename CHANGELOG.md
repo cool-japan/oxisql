@@ -5,7 +5,134 @@ All notable changes to OxiSQL will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.4.2] - Unreleased
+## [0.4.2] - 2026-12-28
+
+**Please update if you use SQLite databases with OxiSQL**, that is `oxisql-sqlite-compat`, `oxisqlite`, or the features `sqlite` and `pool-sqlite-compat`. Every earlier version can damage a database file, lose rows that it has confirmed, and answer ordinary queries wrongly. This version stands on another engine. The other backends (embedded, PostgreSQL, MySQL, DataFusion) are not affected.
+
+### Before you update: look for these in your program
+
+`cargo update` alone brings this version to a program that asks for `0.4`. Most programs need no change. Two things worked in 0.4.1, are different in SQLite, and are different here now. The compiler does not see them:
+
+1. **A value takes the type that its column is declared with.** A number in a `TEXT` column comes back as a text, and is compared and sorted as one (`'10'` before `'9'`). A text of digits in an `INTEGER` or `REAL` column comes back as a number.
+
+   ```rust,ignore
+   // CREATE TABLE event (id INTEGER PRIMARY KEY, level TEXT NOT NULL)
+   conn.execute("INSERT INTO event (level) VALUES ($1)", &[&2_i64]).await?;
+   let rows = conn.query("SELECT level FROM event", &[]).await?;
+   let level: i64 = rows[0].try_get("level")?; // 0.4.1: 2. Now: an error, the value is the text '2'
+   ```
+
+   Look for columns that are read or written as another type than they are declared. Read the text and parse it, or declare the column `INTEGER` in new databases.
+
+   **A database file that already holds such values has to be converted once.** Opening it ends with an error that names the table and the column, and nothing is changed; [Your files](#your-files) says what to do.
+2. **A `LIMIT` whose parameter has no value (NULL, `None`) is refused** with `datatype mismatch`. It used to mean "no limit". Send `-1` for that.
+
+All other differences are listed under [Changed](#changed).
+
+### What went wrong in earlier versions
+
+| What happens | Seen in |
+|---|---|
+| **Indexes are damaged by ordinary changes**, also the ones behind `UNIQUE` and `PRIMARY KEY`: by `INSERT` alone when the texts have different lengths (often from about 200 letters on, or with tens of thousands of rows), by `DELETE`, `UPDATE` and `INSERT … ON CONFLICT DO UPDATE` from some hundred rows on. A query through the index then misses rows without an error, `UNIQUE` lets duplicates in, and the program may end with a panic | 0.1.5, 0.2.1, 0.3.4, 0.4.1 |
+| **Rows are put out of order** by an `UPDATE` by number in a table with long rows (from about 1,000 letters), with or without an index. Such a row is no longer found by its number; an `UPDATE` or `DELETE` of it says `Ok` and changes nothing, so that **a row that was deleted is still in the file** | 0.1.5, 0.2.1, 0.3.4, 0.4.1 |
+| **After a transaction that was rolled back or dropped, nothing is stored any more**: every later write of the connection says `Ok(1)`, `commit()` says `Ok(())`, and the rows are not in the file. A failed statement within a transaction takes back the statements before it, and `commit()` says `Ok(())` | 0.2.0 to 0.4.1 |
+| **`DELETE` and `UPDATE` with `WHERE id > x` or `>= x` on the primary key change rows outside of the range**, in small tables all rows. `UPDATE t SET id = id + n` changes a part of the rows | 0.3.0 to 0.4.1 |
+| **Parameters in the wrong place** (with `oxisql-sqlite-compat`; with `oxisqlite` itself when they are written `?`, not `?1`): a subquery, a `WITH`, the second `SELECT` of a `UNION`, `LIMIT` and `OFFSET` began to count with `$1` again. In `WHERE a > $1 LIMIT $2`, `LIMIT` got the value of `$1`; `DELETE … WHERE id IN (SELECT … WHERE a > $1 LIMIT $2)` deleted other rows than it should | 0.2.1, 0.3.4, 0.4.1; without `LIMIT` and `OFFSET` (they were an error) also 0.1.5 |
+| **Two connections or two programs on one file overwrite each other**; the connections of a pool on a file, too. Everything can be gone, without an error | 0.4.1 |
+| **A file in WAL mode that a SQLite program has open is destroyed** ("file is not a database"), or the rows that OxiSQL has written are gone | 0.4.1 |
+| **Files that SQLite reads otherwise.** `UNIQUE (b, a)` in `CREATE TABLE`: the index has its columns in alphabetical order. SQLite finds nothing through it, or another row, and in a file of SQLite (the tile tables of a GeoPackage, for example) duplicates get in. Also: tables whose name stands in quotes, values that are not of the type of their column (5 in a `TEXT` column), and `AUTOINCREMENT` without its counter (SQLite refuses every `INSERT`) | 0.1.5, 0.2.1, 0.3.4, 0.4.1 |
+| A transaction with more than about 8 MB of changes fails with "Page cache is full". When it is committed all the same, confirmed rows are missing, and the file can be damaged | 0.4.1 |
+| **Wrong answers**: `LEFT JOIN` with a condition on the right table; `RIGHT JOIN` and `FULL JOIN` (answered as `LEFT JOIN`); `sum(x) OVER (…)` and `FILTER` (answered without them); joins beside a comparison with a subquery; `SELECT (SELECT count(*) FROM t)` as the first query after writes (0, and `t` stays empty for this connection); `avg`, `sum`, `min`, `max` and `round` with NULL; comparisons of a number with a text through an index; NULL rows in a range through an index; `count(*)` of large tables (4 to 14 % too low); generated columns (always NULL); the number of changed rows inside of a transaction | 0.4.1 and 0.3.4: 24 of 93 ordinary queries on tables with indexes were wrong or ended the program, 0.2.1: 27, 0.1.5: 31. Of 10,000 generated ones 19 % were wrong with 0.4.1, and 10 % ended the program |
+| **`ALTER TABLE … ADD COLUMN` and `DROP COLUMN` drop rules of the table**: `NOT NULL`, `CHECK`, `REFERENCES`, `COLLATE`, `AUTOINCREMENT` and generated columns are gone from its definition afterwards. A `PRIMARY KEY` over several columns is written behind each of them, and SQLite refuses the whole file | 0.1.5, 0.4.1 |
+| **A partial `UNIQUE` index** (`CREATE UNIQUE INDEX … WHERE …`) loses its `WHERE` and refuses rows that it is not about | 0.1.5, 0.2.1, 0.3.4, 0.4.1 |
+| **Errors that nobody sees**: an error while the rows of a query are read looks like the end of the rows. `CHECK` constraints are ignored | 0.4.1 |
+| **`ATTACH` opens another file**: a file name in `"…"`, `[…]` or without quotes (`ATTACH "Dir/App.db" AS a`) is turned into small letters. Where the file system tells `App.db` from `app.db`, as on Linux, the statement fails, or it reads and writes `dir/app.db`. A name in `'…'` or in a parameter is not concerned | 0.4.1 |
+| Two tasks that use one connection at the same time end with a panic | 0.4.1 |
+| **The memory of a program grows with all that it writes**, by about 12 MB for each MB in the file (measured: 956 MB for a file of 80 MB, written by one program in transactions of 2.5 MB) | 0.4.1 |
+
+"Seen in" names the versions with which it was measured, against SQLite 3.54. No version before 0.4.2 was found to be free of
+damaged indexes and rows.
+
+### Your files
+
+1. **Stop the programs that use a file which an earlier version has written, and make a copy of it**, together with a `-wal` next to it. After a kill or a crash of a program the last rows lie there. The copy is the only way back. Earlier versions take no locks: nobody notices it when one of them still has the file open.
+2. **Look at the file**, while no program has it open: `check_file(path)` (in `oxisql-sqlite-compat` and `oxisqlite`) says what is wrong in it, and changes nothing. SQLite's own `PRAGMA integrity_check` sees a part of that.
+3. **Convert it, once, if something is wrong**: `upgrade_file(path, &UpgradeOptions::new())`, or open it with `SqliteConnection::open_with(path, OldFiles::Upgrade)`. All rows and definitions stay, the indexes are built anew, and values get the type of their column. It happens completely or not at all. What would lose something of a value (`007` in a column for numbers), and rows that break a `UNIQUE`, are errors first, with an option for each. The [README](crates/oxisql-sqlite-compat/README.md#files-of-earlier-versions) describes them.
+4. **Then update every program that uses the file** (`cargo update`, and look at the result: `cargo tree -i oxisqlite` has to say 0.4.2. Cargo stays at 0.4.1 without a word when another crate of the program holds an older version of the ICU crates, as `boa_engine` 0.21 does). **Once it is converted, no program with OxiSQL 0.4.1 or older may open it again**: it would write it wrong once more.
+5. **If an earlier version has run `ADD COLUMN` or `DROP COLUMN` on a table**, compare its definition (`SELECT sql FROM sqlite_schema`) with the one that your program wants. The conversion makes one key again out of several `PRIMARY KEY`s; a `NOT NULL`, `CHECK`, `REFERENCES`, `COLLATE` or `AUTOINCREMENT` that was dropped is nowhere in the file, so only you can put it back. The same is true for the `WHERE` of a partial index. The surest way: let your program make a new database with this version, compare the two in `sqlite_schema`, and copy the rows of the converted file into the new one.
+6. **Rows that were never stored** (after a rolled back transaction, or with several connections) cannot be found by any check. Compare with the source of the data where that matters. The same is true for rows that a range `DELETE` has removed, and for personal data that was to be deleted: delete it once more.
+7. **A file that cannot be converted because its pages are damaged** gives its rows back with SQLite: `sqlite3 OLD.db ".recover" | sqlite3 NEW.db`. In all damaged files that were examined the rows were complete after that.
+
+A file of an earlier version in which nothing is wrong opens as any other, without a change.
+
+### Changed
+
+- **The engine is [`turso_core`](https://crates.io/crates/turso_core) 0.9.0-pre.10** (Turso Database, MIT) instead of OxiSQL's own fork of its predecessor `limbo` 0.0.22. Still Pure Rust: no `libsqlite3`, no C. It is a pre-release, held at exactly this version, because the last stable one, 0.8.4, did not pass our tests. The crates `oxisqlite-core`, `oxisqlite-ext`, `oxisqlite-macros`, `oxisqlite-sqlite3-parser`, `oxisqlite-time` and `oxisqlite-uuid` are no longer used by OxiSQL, and 0.4.1 is their last version on crates.io.
+- **The same program may behave differently**, because what used to pass silently is an error now:
+  - **Opening a file of an earlier version can end with an error** that says what is wrong in it and what to do, see "Your files" above. Nothing is changed by that.
+  - **Files of SQLite with a virtual table (`fts5`, `rtree`), a table `WITHOUT ROWID` or `auto_vacuum` are only read**; a write is an error that says why. 0.4.1 left out tables, wrote such a table wrongly, or damaged the file. Files in UTF-16, and some others, are not opened. The [README](crates/oxisql-sqlite-compat/README.md#files-of-sqlite) has the list, with every error.
+  - Values take the type of their column, as in SQLite: `'007'` in a column that is declared `INTEGER`, `STRING`, `UUID` or `DECIMAL` becomes 7, and 5 in a `TEXT` column becomes `'5'`. Declare the column `TEXT` for such numbers. See the example at the top.
+  - `CHECK` constraints count, and `PRAGMA foreign_keys = ON` works (it used to be an error).
+  - One call takes one statement. `execute`, `query` and `prepare` used to run the first statement of a text and to drop the rest; now this is an error that names `execute_batch`. A semicolon or a comment at the end is fine.
+  - `LIMIT NULL`, and a `LIMIT` with a parameter that has no value, is `datatype mismatch`, as in SQLite (it used to be no limit; use -1).
+  - A parameter without a value is an error (it used to be NULL). `?`, `?1`, `:1` and `@1` get their values, as `$1` does.
+  - Errors in expressions, for example `abs(-9223372036854775808)`, malformed JSON, or an overflow in `sum`, are reported.
+  - A statement of another task waits while a transaction of the same connection is open, instead of running inside of it. After 30 seconds without any activity of the transaction it ends with `OxiSqlError::Timeout`.
+  - A second writer on the same file waits for up to 5 seconds, then it fails with "database is locked". It used to say `Ok` without writing.
+  - **Two programs cannot have one file open in every way any more**: see the table below. The locking of files on Windows has been compiled only and never run.
+  - `sum` and `avg` of nothing but NULL are NULL; `sum` of integers is an integer.
+  - `AUTOINCREMENT` uses no number twice. `INTEGER(11) PRIMARY KEY` in a new table is no other name for the `rowid`, as in SQLite.
+  - A new table that is declared `WITHOUT ROWID` is stored as an ordinary one with the same key, and its text in `sqlite_schema` has no such clause. (In 0.4.1 an `UPDATE` of such a table did nothing, without an error, and an `INSERT` said that it had stored 0 rows.)
+  - `DROP COLUMN` of a column that a view names is an error, as in SQLite (it used to end the program). `ALTER TABLE … RENAME` and `RENAME COLUMN` change the views and triggers, too; where that is not possible, they are errors that name the view or the trigger.
+  - `CREATE TRIGGER … INSTEAD OF` is an error at once (0.4.1 took the trigger, and then refused every write to the view). `DROP VIEW` is an error for a view that has such a trigger from SQLite.
+  - Definitions that SQLite could not read are errors with SQLite's words: a parameter in a view, `NULLS LAST` in an index, and so on. A `COLLATE` other than `BINARY`, `NOCASE` and `RTRIM` is an error.
+  - A subquery that reads a table of a `RIGHT JOIN` or `FULL JOIN` beside it is an error that names two other forms.
+  - `ATTACH` of a database with another page size is an error.
+  - Without an `ORDER BY`, rows can come in another order.
+  - The texts of some errors are different.
+- **Who can have a file open at the same time.** "Waits" is up to 5 seconds, then an error:
+
+  | The file is open in … | OxiSQL program reads | OxiSQL program writes | SQLite program reads | SQLite program writes |
+  |---|---|---|---|---|
+  | an OxiSQL program that has only read, file in WAL mode | yes | waits | waits | waits |
+  | an OxiSQL program that has only read, file in rollback mode | yes | waits | yes | waits |
+  | an OxiSQL program that has written | waits | waits | waits | waits |
+  | a SQLite program, file in WAL mode | waits | waits | SQLite's rules | SQLite's rules |
+  | a SQLite program, file in rollback mode | yes | yes; the SQLite program waits from then on | SQLite's rules | SQLite's rules |
+
+  A service that is to be the only writer of a file sends `BEGIN IMMEDIATE; COMMIT;` when it starts. Schema setup that has nothing to do (`CREATE TABLE IF NOT EXISTS`, `PRAGMA journal_mode = WAL` on such a file) takes nothing.
+- **A transaction needs about 2.5 times the memory of what it changes**, until its `COMMIT` (measured: 509 MB for 1,000 rows of 200 kB, 179 MB for a `DELETE` of all rows of a file of 67 MB, 2,309 MB for a `DELETE` of 28 % of the rows, spread over a file of 1 GB). Change large tables in portions. A transaction that writes more than 2 GB of pages again and again (512 MB on 32-bit systems, 64 MB in a browser) is refused with an error and taken back; a larger `PRAGMA cache_size` moves this bound. Earlier versions could not do such transactions at all.
+- **`oxisqlite`, for those who use it directly**: four items named types of the old engine and are gone or changed.
+  - `From<limbo_core::LimboError> for limbo::Error`: gone. All functions give `limbo::Error` themselves.
+  - `FromIterator<&limbo_core::Value> for limbo::Row`: gone. Rows come from `Rows::next`.
+  - `Into<limbo_core::Value> for limbo::Value`: gone; use `limbo::Value` itself.
+  - `Connection::pragma_query`: the closure returns `limbo::Result<()>` instead of `limbo_core::Result<()>`. A closure that ends with `Ok(())` needs no change.
+  - `Row::get_value` with a number that is too high is an error, not a panic.
+- **Rust 1.89 is still enough, with one older crate.** The newest `roaring`, which the engine uses, asks for Rust 1.90. With Rust 1.89: `cargo update -p roaring --precise 0.11.3`. (Cargo's resolver 3 chooses it by itself when your package names its `rust-version`.) The features `redb` and `fjall` need more: `redb` asks for Rust 1.90 from 4.2 on (`cargo update -p redb --precise 4.1.0`), and every `fjall` 3 does.
+- **Run `cargo update` once if you connect to PostgreSQL or MySQL with TLS.** `rustls` 0.23.46 and `serde_json` 1.0.157 are now the least versions, because earlier ones have known vulnerabilities. Those of `rustls-webpki`, `webpki-roots`, `url`, `thrift`, `ctutils` and `crypto-bigint` 0.7 are repaired by the same `cargo update`; what is left stands in the README.
+- The features `index_experimental`, `native-io` and `io_uring` have no effect any more and stay for those who name them. Indexes always work.
+
+### Added
+
+- `check_file`, `upgrade_file` with `UpgradeOptions`, and `SqliteConnection::open_with` with `OldFiles`, for the files of earlier versions; in `oxisqlite` the same functions and `Builder::old_files`.
+- The facade `oxisql` shows the whole of `oxisql-sqlite-compat` as `oxisql::sqlite` (feature `sqlite`).
+- SQL that 0.4.1 refused or answered wrongly: `WITH RECURSIVE`, window functions, `FILTER`, `RIGHT JOIN` and `FULL JOIN`, comparisons of several columns (`(a, b) IN (SELECT …)`), `UPDATE … FROM`, `RETURNING` of `INSERT` and `DELETE`, `INSERT … DEFAULT VALUES`, `HAVING` without an aggregate function, `ORDER BY … NULLS LAST`, `IN (… UNION …)`, generated columns, `CHECK`, foreign keys, indexes on expressions and with `COLLATE`, partial indexes, `json_each`, `generate_series`, `VACUUM`, `VACUUM INTO`, `REINDEX`, and most pragmas (`busy_timeout`, `foreign_key_check`, `table_xinfo`, `table_list`, `optimize`, …).
+- `PRAGMA fullfsync`. On Apple systems it is on, so a commit is as safe as before: the disk writes its own cache, too, and the commit survives a power cut. That takes some milliseconds each time (5.5 ms in our measurement). `PRAGMA fullfsync = 0`, once for each connection, does without, as SQLite does by default: 0.08 ms, but the last commits can be gone after a power cut. On other systems the pragma has no effect.
+- `SqliteTransaction` implements `savepoint`, `release_savepoint` and `rollback_to_savepoint` of the trait `Transaction`.
+- A file without permission to write is opened for reading, and a file that is only read is not changed.
+- `execute_batch` understands triggers (a `;` between `BEGIN` and `END` used to cut them apart).
+
+### Fixed
+
+- The wrong results and losses in the table above.
+- A dropped transaction is rolled back at once, before the next statement runs, also outside of a runtime (it used to panic there) and in a cancelled task.
+- `SqliteConnectionBlocking` works inside of an asynchronous runtime (it used to panic there), and needs none.
+- A pool does not hand out a connection with an open `BEGIN` of the one before.
+- `ALTER TABLE … RENAME` no longer leaves views and triggers behind that do not work, and `ALTER TABLE` works on a table with a `UNIQUE` over several columns.
+- A parameter within an aggregate function (`sum(a * $1)`) used to be an error.
+- `DROP VIEW big` drops a view that is called `Big`.
+- `PRAGMA journal_mode` sets and tells the mode of the file (it used to say `wal` in any case), `PRAGMA table_info('t')` with quotes has rows, and `PRAGMA integrity_check(5)` does not end the program.
+- A damaged file is an error, never a panic, in builds with `panic = "unwind"`. The rest of the program goes on, and so do its other databases.
 
 ## [0.4.1] - 2026-08-07
 

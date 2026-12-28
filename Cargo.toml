@@ -12,7 +12,7 @@ members = [
     "crates/oxisql-sqlite-compat",
     "crates/oxisql-cache",
     "crates/oxisql",
-    # oxisqlite C-stripped fork (formerly vendor/limbo)
+    # The SQLite side. The crates from oxisqlite-core on are the engine of 0.1.2 to 0.4.1; nothing depends on them any more.
     "crates/oxisqlite",
     "crates/oxisqlite-core",
     "crates/oxisqlite-ext",
@@ -26,7 +26,7 @@ members = [
 version = "0.4.2"
 edition = "2021"
 rust-version = "1.89"
-authors = ["COOLJAPAN OU (Team Kitasan)"]
+authors = ["COOLJAPAN OU (Team KitaSan)"]
 license = "Apache-2.0"
 repository = "https://github.com/cool-japan/oxisql"
 description = "OxiSQL is the COOLJAPAN-blessed Pure-Rust database layer: a unified SQL surface that spans embedded engines, OLTP wire-protocol clients (Postgres, MySQL), and a SQLite-compatible embedded path — without `libpq`, `mysqlclient`, `libsqlite3`, or any C/C++ DB driver."
@@ -73,7 +73,7 @@ postgres-protocol       = { version = "0.6.12" }
 # `oxisql-postgres` can depend on it directly without a version conflict and
 # without introducing any new resolved dependency version.
 fallible-iterator-02    = { package = "fallible-iterator", version = "0.2" }
-rustls                  = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+rustls                  = { version = "0.23.46", default-features = false, features = ["std", "tls12"] }
 rustls-pki-types        = { version = "1" }
 rustls-pemfile          = { version = "2" }
 tokio-rustls            = { version = "0.26", default-features = false, features = ["tls12"] }
@@ -106,9 +106,21 @@ log = { version = "0.4" }
 clap   = { version = "4", features = ["derive"] }
 anyhow = { version = "1" }
 
-# oxisqlite — Pure-Rust SQLite-compatible engine (C-stripped fork of limbo 0.0.22; no C/C++ deps)
-# index_experimental enables CREATE INDEX support
-oxisqlite = { path = "crates/oxisqlite", version = "0.4.2", features = ["index_experimental"] }
+# oxisqlite — the asynchronous interface of the SQLite-compatible engine
+oxisqlite = { path = "crates/oxisqlite", version = "0.4.2" }
+
+# The SQLite-compatible engine itself. Its defaults contain `simd` (simsimd, which is C) and `encryption`. `turso_sqlite`
+# is its SQL dialect, and `turso_macros` passes the calls of ours on to it. Each version can change these interfaces, so all
+# three are named here, and only here, with the same exact version. The one of `turso_macros` also holds `turso_ast`,
+# `turso_ext` and `turso_parser`, which need it in at least their own version.
+turso_core = { version = "=0.9.0-pre.10", default-features = false, features = ["fs", "json", "uuid", "time", "series", "autovacuum", "percentile", "pure-rust-crypto"] }
+turso_sqlite = { version = "=0.9.0-pre.10", default-features = false }
+turso_macros = { version = "=0.9.0-pre.10" }
+
+# oxisqlite — locks between processes on Unix (`fcntl` on a range of bytes), and the clock in a browser
+libc   = { version = "0.2" }
+js-sys = { version = "0.3" }
+wasm-bindgen = { version = "0.2" }
 
 # limbo_ext / limbo_macros — path-renamed local crates (rename of oxisqlite-ext /
 # oxisqlite-macros via `package =`); internal source still says `use limbo_ext::...`
@@ -153,7 +165,7 @@ criterion = { version = "0.8.2", features = ["html_reports", "async_tokio"] }
 
 # Test utilities
 proptest  = { version = "1.11.0", default-features = false, features = ["std"] }
-serde_json = { version = "1" }
+serde_json = { version = "1.0.157" }
 
 # OxiStore columnar Parquet backend (Pure Rust, optional)
 # Pinned to the 0.1.x line — see the arrow/datafusion note above before bumping to 0.2.x.

@@ -1,8 +1,18 @@
 OxiSQL
-Copyright 2024-2026 COOLJAPAN OU (Team Kitasan)
+Copyright 2024-2026 COOLJAPAN OU (Team KitaSan)
 
-This product includes software developed by COOLJAPAN OU (Team Kitasan)
+This product includes software developed by COOLJAPAN OU (Team KitaSan)
 distributed under the Apache License, Version 2.0.
+
+================================================================================
+SQLITE-COMPATIBLE ENGINE (since 0.4.2)
+================================================================================
+
+oxisqlite and oxisql-sqlite-compat use turso_core, turso_sqlite, turso_macros,
+turso_ext, turso_ast and turso_parser 0.9.0-pre.10
+  Copyright (c) tursodatabase/turso contributors
+  License: MIT
+  Source:  https://github.com/tursodatabase/turso
 
 ================================================================================
 FORK LINEAGE
@@ -32,7 +42,7 @@ MPL-2.0 (Mozilla Public License 2.0)
 
 Unicode-3.0 (Unicode License v3)
   Packages: ICU4X family crates (pulled in transitively via datafusion, idna,
-            url)
+            url, turso_core)
   Source code is available from the ICU4X project:
   https://github.com/unicode-org/icu4x
 

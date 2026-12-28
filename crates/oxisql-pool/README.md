@@ -17,20 +17,22 @@ backends, each behind its own opt-in feature flag (the default feature set is
 C-free SQLite engine, every pool exposes the same `ConnectionPool` surface and the
 same `PoolMetrics` snapshot, so application code stays backend-agnostic.
 
-The SQLite pool is **100% Pure Rust** — it is backed by the `oxisqlite` engine via
-`oxisql-sqlite-compat`. The legacy `sqlite-rusqlite` feature and the C-FFI
+The SQLite pool is **100% Pure Rust** — it is backed by `oxisql-sqlite-compat` (engine:
+`turso_core`). **Please use 0.4.2 or later**: before, several connections on one file overwrote
+each other. A file that an earlier version has written may have to be converted before a pool opens it; the error says
+so, and [Files of earlier versions](../oxisql-sqlite-compat/README.md#files-of-earlier-versions) says how. The legacy `sqlite-rusqlite` feature and the C-FFI
 `rusqlite` dependency have been **removed**; there are no C/C++ dependencies on the
 SQLite path.
 
-## Installation (0.3.3)
+## Installation
 
 ```toml
 [dependencies]
 # Choose the backends you need (all features are opt-in):
-oxisql-pool = { version = "0.4.1", features = ["embedded"] }
-oxisql-pool = { version = "0.4.1", features = ["postgres"] }
-oxisql-pool = { version = "0.4.1", features = ["mysql"] }
-oxisql-pool = { version = "0.4.1", features = ["sqlite"] }  # Pure-Rust oxisqlite engine
+oxisql-pool = { version = "0.4.2", features = ["embedded"] }
+oxisql-pool = { version = "0.4.2", features = ["postgres"] }
+oxisql-pool = { version = "0.4.2", features = ["mysql"] }
+oxisql-pool = { version = "0.4.2", features = ["sqlite"] }  # SQLite files and in-memory databases
 ```
 
 - MSRV: **1.89** · edition **2021** · `#![forbid(unsafe_code)]`
@@ -208,8 +210,8 @@ All features are **opt-in**; the default set is empty.
 | `postgres` | `postgres::OxidbPgPool` | `deadpool-postgres` over `tokio-postgres` |
 | `mysql` | `mysql::MysqlPool` | Custom `deadpool::managed::Manager` over `mysql_async::Conn` |
 | `embedded` | `embedded::EmbeddedPool` | `Arc<Mutex<Glue<MemoryStorage>>>` |
-| `sqlite` | `sqlite_compat::SqliteCompatPool` | **Pure-Rust `oxisqlite` engine** (canonical) |
-| `sqlite-compat` | (alias of `sqlite`) | Transitional alias — same Pure-Rust `oxisqlite` engine |
+| `sqlite` | `sqlite_compat::SqliteCompatPool` | SQLite files and in-memory databases in Pure Rust |
+| `sqlite-compat` | (alias of `sqlite`) | Transitional alias |
 | `query-builder` | — | `EmbeddedPool` ↔ `QueryBuilder` integration (implies `embedded` + `oxisql-parse`) |
 | `pool` | — | Marker feature for pool integration in sibling crates |
 
@@ -225,11 +227,11 @@ server; they are skipped when no server is available.
 
 ## See also
 
-This crate is one of a 17-crate Pure-Rust workspace. See the
-[workspace README](../../README.md) for the full picture; the SQLite engine lives in
+This crate is one of an 18-crate Pure-Rust workspace. See the
+[workspace README](../../README.md) for the full picture; the SQLite backend lives in
 [`oxisql-sqlite-compat`](../oxisql-sqlite-compat/README.md) and migrations in
 [`oxisql-migrate`](../oxisql-migrate/README.md).
 
 ## License
 
-Apache-2.0 — Copyright © 2024–2026 COOLJAPAN OU (Team Kitasan).
+Apache-2.0 — Copyright © 2024–2026 COOLJAPAN OU (Team KitaSan).

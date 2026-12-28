@@ -1,30 +1,19 @@
 #![no_main]
 
-//! Fuzz the SQL lexer/parser (`limbo_sqlite3_parser`, pre-generated from the
-//! `lemon` grammar) with arbitrary bytes, independent of any on-disk file
-//! format.
+//! Fuzz the reading of SQL text, independent of any on-disk file format: the
+//! text is taken apart into its statements, as `execute_batch` does it.
 //!
-//! `Parser::new` takes raw bytes directly (no UTF-8 requirement — SQL text
-//! can be any byte sequence up to tokenization), matching the crate's own
-//! `examples/sql_check.rs`. This target drives the parser to completion (or
-//! its first typed error) on every input; the only failure mode being
-//! searched for is a panic.
+//! The only failure modes being searched for are a panic, and an end of a
+//! statement that does not lie within the text.
 
-use fallible_iterator::FallibleIterator;
 use libfuzzer_sys::fuzz_target;
-use limbo_sqlite3_parser::lexer::sql::Parser;
+use limbo::support::first_statement;
 
 fuzz_target!(|data: &[u8]| {
-    let mut parser = Parser::new(data);
-    loop {
-        match parser.next() {
-            // Successfully parsed one statement — keep going; a single
-            // input may contain several `;`-separated statements.
-            Ok(Some(_cmd)) => continue,
-            // Clean end of input.
-            Ok(None) => break,
-            // Typed parse error — expected for most random byte strings.
-            Err(_) => break,
-        }
+    let text = String::from_utf8_lossy(data);
+    let mut rest = text.as_ref();
+    while let Some(end) = first_statement(rest) {
+        assert!(end > 0);
+        rest = &rest[end..];
     }
 });

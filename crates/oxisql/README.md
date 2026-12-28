@@ -11,8 +11,10 @@
 string selects the backend; the caller receives a `Box<dyn Connection>`
 regardless of which database is running. Every backend is genuinely Pure Rust —
 no `libpq`, no `libmysqlclient`, no `libsqlite3`, no C/C++/Fortran. The
-SQLite path now runs on **oxisqlite** (a C-free fork of limbo 0.0.22), so even
-the SQLite-compatible option is C-free.
+SQLite path stands on `turso_core`, a SQLite-compatible engine in Rust.
+
+> **SQLite databases: versions before 0.4.2 can damage files, lose rows and give wrong answers.** See
+> [Files of earlier versions](../oxisql-sqlite-compat/README.md#files-of-earlier-versions).
 
 The facade re-exports the core traits and types from `oxisql-core` and adds
 URI-based dispatch, connection pooling, TLS, options, introspection, a
@@ -23,22 +25,22 @@ URI-based dispatch, connection pooling, TLS, options, introspection, a
 ```toml
 [dependencies]
 # In-memory only
-oxisql = { version = "0.4.1", features = ["embedded"] }
+oxisql = { version = "0.4.2", features = ["embedded"] }
 
 # PostgreSQL
-oxisql = { version = "0.4.1", features = ["postgres"] }
+oxisql = { version = "0.4.2", features = ["postgres"] }
 
 # PostgreSQL with logical replication (CDC via pgoutput)
-oxisql = { version = "0.4.1", features = ["postgres-replication"] }
+oxisql = { version = "0.4.2", features = ["postgres-replication"] }
 
 # MySQL
-oxisql = { version = "0.4.1", features = ["mysql"] }
+oxisql = { version = "0.4.2", features = ["mysql"] }
 
-# Pure-Rust SQLite-compat (oxisqlite, C-free fork of limbo)
-oxisql = { version = "0.4.1", features = ["sqlite"] }
+# SQLite files and in-memory databases, Pure Rust
+oxisql = { version = "0.4.2", features = ["sqlite"] }
 
 # Everything + pooling + migrations
-oxisql = { version = "0.4.1", features = [
+oxisql = { version = "0.4.2", features = [
     "embedded", "postgres", "mysql", "sqlite", "datafusion",
     "pool-embedded", "pool-postgres", "pool-mysql",
     "migrate",
@@ -104,7 +106,7 @@ async fn main() -> Result<(), oxisql::OxiSqlError> {
 | `sled://path` | `sled` | sled key-value | Pure Rust, file-backed |
 | `postgres://` / `postgresql://` | `postgres` | tokio-postgres | Pure Rust, no libpq |
 | `mysql://` | `mysql` | mysql_async | Pure Rust, no libmysqlclient |
-| `sqlite://path` / `sqlite::memory:` | `sqlite` | oxisqlite (C-free fork of limbo) | Pure Rust, no libsqlite3 |
+| `sqlite://path` / `sqlite::memory:` | `sqlite` | `turso_core` below `oxisqlite` | Pure Rust, no libsqlite3 |
 | `datafusion://` | `datafusion` | Apache DataFusion OLAP | Use `connect_datafusion()` |
 
 ### Named parameters
@@ -279,12 +281,12 @@ Feature-gated direct connection types: `EmbeddedConnection` (`embedded`),
 | `redb` | `redb://` | redb-backed persistent embedded SQL (implies `embedded`) |
 | `fjall` | `fjall://` | fjall-backed persistent embedded SQL (implies `embedded`) |
 | `sled` | `sled://` | sled-backed persistent embedded SQL (implies `embedded`) |
-| `sqlite` | `sqlite://` / `sqlite::memory:` | Pure-Rust SQLite-compat via oxisqlite (C-free fork of limbo) |
+| `sqlite` | `sqlite://` / `sqlite::memory:` | SQLite files and in-memory databases in Pure Rust, via `oxisql-sqlite-compat` |
 | `datafusion` | `datafusion://` | Apache DataFusion OLAP layer |
 | `pool-embedded` | `memory://` | In-memory connection pool |
 | `pool-postgres` | `postgres://` | deadpool + tokio-postgres |
 | `pool-mysql` | `mysql://` | deadpool + mysql_async |
-| `pool-sqlite-compat` | `sqlite://` | Pool over the oxisqlite backend |
+| `pool-sqlite-compat` | `sqlite://` | Pool of SQLite connections |
 | `migrate` | — | SQL migration runner via `oxisql-migrate` |
 | `cache` | — | SQL query-result / prepared-plan cache via `oxisql-cache` (LRU + TTL) |
 | `repl` | — | `oxisql-repl` binary (implies `embedded`) |
@@ -314,13 +316,13 @@ Postgres / MySQL. Zero failures, zero clippy/rustdoc warnings either way.
 
 ## Part of the OxiSQL workspace
 
-`oxisql` is one of 18 crates in the OxiSQL workspace (11 facade/driver crates
-plus a 7-crate C-free `oxisqlite-*` engine). See the
+`oxisql` is one of 18 crates in the OxiSQL workspace (11 facade/driver crates,
+the engine layer `oxisqlite`, and 6 crates that are no longer used). See the
 [workspace README](../../README.md) for the full architecture, backend matrix,
 and the 2,261 workspace tests (2,755 with `--all-features`).
 
 ## License
 
-Apache-2.0 — COOLJAPAN OU (Team Kitasan).
-Copyright © 2024–2026 COOLJAPAN OU (Team Kitasan).
+Apache-2.0 — COOLJAPAN OU (Team KitaSan).
+Copyright © 2024–2026 COOLJAPAN OU (Team KitaSan).
 Repository: <https://github.com/cool-japan/oxisql>

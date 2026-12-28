@@ -11,8 +11,8 @@ clippy/rustdoc warnings.
 Unified Pure-Rust SQL facade: a single URI string selects the backend and the
 caller receives a `Box<dyn Connection>`. Dispatches to embedded (GlueSQL),
 persistent embedded (redb / fjall / sled), Postgres (including an opt-in
-logical-replication client), MySQL, SQLite-compat (oxisqlite — C-free fork of
-limbo), and DataFusion (OLAP). Re-exports the core trait/type surface from
+logical-replication client), MySQL, SQLite-compat (`turso_core` below
+`oxisqlite`), and DataFusion (OLAP). Re-exports the core trait/type surface from
 `oxisql-core`.
 
 ## Done
