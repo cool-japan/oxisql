@@ -312,7 +312,7 @@ impl BackendInfo {
         }
     }
 
-    /// Metadata for the Pure-Rust SQLite-compat backend (OxiSQLite — C-free fork).
+    /// Metadata for the Pure-Rust SQLite-compat backend (OxiSQLite).
     ///
     /// The version reflects the statically-known OxiSQLite engine version.  For
     /// network backends (Postgres, MySQL), the *static* dispatchers
@@ -328,9 +328,9 @@ impl BackendInfo {
             // `oxisqlite` is workspace-version-locked to this crate (both
             // `crates/oxisql/Cargo.toml` and `crates/oxisqlite/Cargo.toml` inherit
             // `version.workspace = true` from the same `[workspace.package]`), so
-            // `CARGO_PKG_VERSION` here is guaranteed to equal the actual OxiSQLite
-            // engine version shipped alongside this release (C-free fork of limbo
-            // 0.0.22) — unlike a hand-typed literal, it can never go stale.
+            // `CARGO_PKG_VERSION` here is guaranteed to equal the version of
+            // OxiSQLite shipped alongside this release — unlike a hand-typed
+            // literal, it can never go stale.
             version: Some(env!("CARGO_PKG_VERSION").to_string()),
             features: vec!["sqlite-compat", "pure-rust", "oxisqlite", "embedded"],
         }
@@ -408,6 +408,13 @@ pub use oxisql_embedded::SledEmbeddedConnection;
 /// Requires the `sqlite` feature.
 #[cfg(feature = "sqlite")]
 pub use oxisql_sqlite_compat::SqliteConnection;
+
+/// All of the Pure-Rust SQLite-compat backend, for example [`sqlite::check_file`] and [`sqlite::upgrade_file`] for the files
+/// of OxiSQL 0.1.2 to 0.4.1.
+///
+/// Requires the `sqlite` feature.
+#[cfg(feature = "sqlite")]
+pub use oxisql_sqlite_compat as sqlite;
 
 /// Options for establishing a database connection.
 ///
@@ -901,7 +908,7 @@ async fn connect_inner(uri: &str, timeout: Duration) -> Result<Box<dyn Connectio
         return Ok(Box::new(conn) as Box<dyn Connection>);
     }
 
-    // Pure-Rust SQLite-compat backend via Limbo.
+    // Pure-Rust SQLite-compat backend.
     // Accepts:
     //   sqlite://path/to/file.db  — file-backed SQLite database
     //   sqlite::memory:           — in-memory database (destroyed on drop)

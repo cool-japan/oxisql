@@ -155,4 +155,4 @@ Filters on the snapshot provider are reported as `Inexact`, so DataFusion still 
 
 ## License
 
-Apache-2.0 © 2024–2026 COOLJAPAN OU (Team Kitasan).
+Apache-2.0 © 2024–2026 COOLJAPAN OU (Team KitaSan).

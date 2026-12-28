@@ -110,18 +110,6 @@ impl Value {
     }
 }
 
-impl Into<limbo_core::Value> for Value {
-    fn into(self) -> limbo_core::Value {
-        match self {
-            Value::Null => limbo_core::Value::Null,
-            Value::Integer(n) => limbo_core::Value::Integer(n),
-            Value::Real(n) => limbo_core::Value::Float(n),
-            Value::Text(t) => limbo_core::Value::from_text(&t),
-            Value::Blob(items) => limbo_core::Value::from_blob(items),
-        }
-    }
-}
-
 impl From<i8> for Value {
     fn from(value: i8) -> Value {
         Value::Integer(value as i64)

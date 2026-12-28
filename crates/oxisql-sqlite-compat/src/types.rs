@@ -10,9 +10,8 @@
 //! | `Blob(Vec<u8>)`         | `Value::Blob(Vec<u8>)`        |
 //! | `Null`                  | `Value::Null`                 |
 //!
-//! The reverse mapping (OxiSQL → Limbo) is used when binding `$N` parameters
-//! after they have been rewritten to `?` placeholders by [`rewrite_params`].
-//! Rich OxiSQL types that have no Limbo counterpart (Timestamp, Date, Time,
+//! The reverse mapping (OxiSQL → Limbo) is used for the parameters of a statement.
+//! Rich OxiSQL types that have no counterpart there (Timestamp, Date, Time,
 //! Uuid, Decimal, Json) are stored as their string or integer representations.
 //!
 //! When the column's declared SQL type is known, [`limbo_to_core_typed`] can
@@ -321,117 +320,35 @@ pub fn core_to_limbo(val: &CoreValue) -> Result<LimboValue, SqliteCompatError> {
     Ok(v)
 }
 
-/// Split a SQL string containing multiple statements separated by `;` into
-/// individual statement slices.
+/// Splits a text into its statements, without the semicolons between them.
 ///
-/// The splitter is token-aware: semicolons that appear inside single-quoted
-/// string literals (`'...'`), double-quoted identifiers (`"..."`),
-/// backtick-quoted identifiers (`` `...` ``), block comments (`/* ... */`),
-/// or line comments (`-- ...`) are **not** treated as statement boundaries.
-///
-/// # Behaviour
-///
-/// - SQL-standard `''` escape sequences inside single-quoted strings are
-///   recognised, so `'it''s ok; really'` is treated as one token.
-/// - Unterminated strings or comments at end-of-input are passed through
-///   without error; the SQL engine will surface a syntax error if needed.
-/// - Empty statements (e.g. `;;`) are silently dropped.
-/// - The returned slices borrow from `sql` and are already trimmed of
-///   leading/trailing whitespace.
-pub(crate) fn split_statements(sql: &str) -> Vec<&str> {
-    let mut stmts = Vec::new();
-    let bytes = sql.as_bytes();
-    let len = bytes.len();
-    let mut i = 0usize;
-    let mut stmt_start = 0usize;
-
-    while i < len {
-        match bytes[i] {
-            b'\'' => {
-                // Single-quoted string: advance past the closing `'`, handling
-                // `''` escape sequences.
-                i += 1;
-                while i < len {
-                    if bytes[i] == b'\'' {
-                        if i + 1 < len && bytes[i + 1] == b'\'' {
-                            i += 2; // escaped ''
-                        } else {
-                            i += 1; // closing quote
-                            break;
-                        }
-                    } else {
-                        i += 1;
-                    }
-                }
-            }
-            b'"' => {
-                // Double-quoted identifier — advance to the matching `"`.
-                i += 1;
-                while i < len && bytes[i] != b'"' {
-                    i += 1;
-                }
-                if i < len {
-                    i += 1; // consume closing "
-                }
-            }
-            b'`' => {
-                // Backtick-quoted identifier (MySQL-style; SQLite accepts it).
-                i += 1;
-                while i < len && bytes[i] != b'`' {
-                    i += 1;
-                }
-                if i < len {
-                    i += 1; // consume closing `
-                }
-            }
-            b'-' if i + 1 < len && bytes[i + 1] == b'-' => {
-                // Line comment: skip to the end of the line.
-                while i < len && bytes[i] != b'\n' {
-                    i += 1;
-                }
-            }
-            b'/' if i + 1 < len && bytes[i + 1] == b'*' => {
-                // Block comment: skip to the closing `*/`.
-                i += 2;
-                while i + 1 < len {
-                    if bytes[i] == b'*' && bytes[i + 1] == b'/' {
-                        i += 2;
-                        break;
-                    }
-                    i += 1;
-                }
-            }
-            b';' => {
-                let stmt = sql[stmt_start..i].trim();
-                if !stmt.is_empty() {
-                    stmts.push(stmt);
-                }
-                i += 1;
-                stmt_start = i;
-            }
-            _ => {
-                i += 1;
-            }
+/// The parser of the engine says where each of them ends, so a semicolon in a text, in a name, in a comment or in the body of a
+/// trigger is no end. Statements without content are dropped. From the first one on that cannot be read, the rest comes as one
+/// piece: the engine says what is wrong with it.
+pub(crate) fn split_statements(mut sql: &str) -> Vec<&str> {
+    let mut statements = Vec::new();
+    while !sql.is_empty() {
+        let end = limbo::support::first_statement(sql).unwrap_or(sql.len());
+        let (first, rest) = sql.split_at(end);
+        let blank = |c: char| c == ';' || c.is_whitespace();
+        let first = first.trim_matches(blank);
+        if !first.is_empty() {
+            statements.push(first);
         }
+        sql = rest;
     }
-
-    // Handle a trailing statement that has no terminating `;`.
-    let tail = sql[stmt_start..].trim();
-    if !tail.is_empty() {
-        stmts.push(tail);
-    }
-
-    stmts
+    statements
 }
 
 /// Rewrite OxiSQL-style `$N` positional placeholders to SQLite `?` placeholders,
 /// returning the reordered parameter list.
 ///
+/// A [`SqliteConnection`](crate::SqliteConnection) does not need this: it binds `$N` as it is.
+///
 /// # Behaviour
 ///
 /// - `$1`, `$2`, … are replaced left-to-right with `?`.
-/// - Parameters inside single-quoted string literals (`'...'`) are preserved.
-/// - Double-quoted identifiers (`"..."`) are similarly skipped.
+/// - Texts (`'...'`), names in quotes (`"..."`, `` `...` ``, `[...]`) and comments are copied as they are.
 /// - The returned `params` vec is ordered by `$N` index (1-based), so `$2, $1`
 ///   in the SQL results in `[params[1], params[0]]` in the output.
 ///
@@ -445,80 +362,48 @@ pub fn rewrite_params(
 ) -> Result<(String, Vec<LimboValue>), SqliteCompatError> {
     let mut out = String::with_capacity(sql.len());
     let mut ordered: Vec<LimboValue> = Vec::new();
-    let chars: Vec<char> = sql.chars().collect();
-    let n = chars.len();
-    let mut i = 0;
-
-    while i < n {
-        match chars[i] {
-            // Single-quoted string literal — copy verbatim.
-            '\'' => {
-                out.push('\'');
-                i += 1;
-                while i < n {
-                    let c = chars[i];
-                    out.push(c);
-                    i += 1;
-                    if c == '\'' {
-                        // Escaped quote ''
-                        if i < n && chars[i] == '\'' {
-                            out.push('\'');
-                            i += 1;
-                        } else {
-                            break;
-                        }
-                    }
-                }
-            }
-            // Double-quoted identifier — copy verbatim.
-            '"' => {
-                out.push('"');
-                i += 1;
-                while i < n && chars[i] != '"' {
-                    out.push(chars[i]);
-                    i += 1;
-                }
-                if i < n {
-                    out.push('"');
-                    i += 1;
-                }
-            }
-            // Potential positional parameter $N.
+    let mut rest = sql;
+    while let Some(first) = rest.chars().next() {
+        // The length of what begins with `open` and ends with `close`.
+        let until = |open: usize, close: &str| {
+            let end = rest[open..].find(close);
+            end.map_or(rest.len(), |end| open + end + close.len())
+        };
+        let length = match first {
+            // A doubled quote inside is the end of one part and the beginning of the next.
+            '\'' => until(1, "'"),
+            '"' => until(1, "\""),
+            '`' => until(1, "`"),
+            '[' => until(1, "]"),
+            '-' if rest.starts_with("--") => until(2, "\n"),
+            '/' if rest.starts_with("/*") => until(2, "*/"),
             '$' => {
-                i += 1;
-                // Collect digits.
-                let start = i;
-                while i < n && chars[i].is_ascii_digit() {
-                    i += 1;
-                }
-                if i > start {
-                    let idx_str: String = chars[start..i].iter().collect();
-                    let idx: usize = idx_str.parse::<usize>().map_err(|_| {
-                        SqliteCompatError::TypeMap(format!(
-                            "invalid parameter placeholder: ${idx_str}"
-                        ))
-                    })?;
-                    if idx == 0 || idx > params.len() {
-                        return Err(SqliteCompatError::TypeMap(format!(
-                            "parameter ${idx} is out of range (have {} params)",
-                            params.len()
-                        )));
-                    }
-                    let limbo_val = core_to_limbo(&params[idx - 1].to_value())?;
-                    ordered.push(limbo_val);
-                    out.push('?');
-                } else {
-                    // Bare `$` with no digits — pass through unchanged.
-                    out.push('$');
-                }
+                let digits = rest[1..].bytes().take_while(u8::is_ascii_digit).count();
+                1 + digits
             }
-            c => {
-                out.push(c);
-                i += 1;
-            }
-        }
+            other => other.len_utf8(),
+        };
+        let (part, behind) = rest.split_at(length);
+        rest = behind;
+        // A `$` without digits is passed through unchanged.
+        let number = part.strip_prefix('$').filter(|digits| !digits.is_empty());
+        let Some(number) = number else {
+            out.push_str(part);
+            continue;
+        };
+        let idx: usize = number.parse().map_err(|_| {
+            SqliteCompatError::TypeMap(format!("invalid parameter placeholder: {part}"))
+        })?;
+        let param = idx.checked_sub(1).and_then(|place| params.get(place));
+        let param = param.ok_or_else(|| {
+            SqliteCompatError::TypeMap(format!(
+                "parameter {part} is out of range (have {} params)",
+                params.len()
+            ))
+        })?;
+        ordered.push(core_to_limbo(&param.to_value())?);
+        out.push('?');
     }
-
     Ok((out, ordered))
 }
 
@@ -624,6 +509,34 @@ mod tests {
     }
 
     #[test]
+    fn test_split_trigger_with_statements_of_its_own() {
+        let trigger =
+            "CREATE TRIGGER a AFTER INSERT ON t BEGIN DELETE FROM u; UPDATE v SET n = ';'; END";
+        let sql =
+            format!("CREATE TABLE t(a);\n{trigger};\nSELECT CASE WHEN 1 THEN 2 END; SELECT 3");
+        let stmts = split_statements(&sql);
+        assert_eq!(
+            stmts,
+            [
+                "CREATE TABLE t(a)",
+                trigger,
+                "SELECT CASE WHEN 1 THEN 2 END",
+                "SELECT 3"
+            ]
+        );
+    }
+
+    #[test]
+    fn test_split_gives_what_cannot_be_read_in_one_piece() {
+        let stmts = split_statements("SELECT 1; SELEC 2; SELECT 3;");
+        assert_eq!(stmts, ["SELECT 1", "SELEC 2; SELECT 3"]);
+        assert_eq!(
+            split_statements("SELECT 'open; SELECT 2"),
+            ["SELECT 'open; SELECT 2"]
+        );
+    }
+
+    #[test]
     fn test_split_trims_whitespace() {
         let stmts = split_statements("  SELECT 1  ;  SELECT 2  ");
         assert_eq!(stmts, vec!["SELECT 1", "SELECT 2"]);
@@ -686,6 +599,16 @@ mod tests {
         assert_eq!(sql, "SELECT '$1' WHERE id = ?");
         assert_eq!(vals.len(), 1);
         assert_eq!(vals[0], LimboValue::Integer(99));
+    }
+
+    #[test]
+    fn test_rewrite_params_skips_names_and_comments() {
+        let params: Vec<&dyn oxisql_core::ToSqlValue> = vec![&1i64, &2i64];
+        let sql = "SELECT \"$9\", `$9`, [$9], 'é''$9', $2 -- it's $9\n, $1 /* $9 ' */, a$, '$9";
+        let (rewritten, ordered) = rewrite_params(sql, &params).expect("rewrite");
+        let expected = "SELECT \"$9\", `$9`, [$9], 'é''$9', ? -- it's $9\n, ? /* $9 ' */, a$, '$9";
+        assert_eq!(rewritten, expected);
+        assert_eq!(ordered, [LimboValue::Integer(2), LimboValue::Integer(1)]);
     }
 
     #[test]

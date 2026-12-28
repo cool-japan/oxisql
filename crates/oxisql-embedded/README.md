@@ -161,4 +161,4 @@ Named placeholders (`:name`, `$name`, `@name`) are provided by `oxisql_core` def
 
 ## License
 
-Apache-2.0 © 2024–2026 COOLJAPAN OU (Team Kitasan).
+Apache-2.0 © 2024–2026 COOLJAPAN OU (Team KitaSan).

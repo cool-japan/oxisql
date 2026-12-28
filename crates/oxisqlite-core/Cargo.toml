@@ -13,6 +13,8 @@
 edition.workspace = true
 name = "oxisqlite-core"
 version.workspace = true
+# The engine of 0.1.2 to 0.4.1. Not published any more since 0.4.2: it damages databases (CHANGELOG.md).
+publish = false
 authors = ["the Limbo authors"]
 autolib = false
 autobins = false
@@ -226,19 +228,19 @@ workspace = true
 
 [dependencies.limbo_sqlite3_parser]
 package = "oxisqlite-sqlite3-parser"
-version = "0.4.1"
+version = "0.4.2"
 path = "../oxisqlite-sqlite3-parser"
 
 [dependencies.limbo_time]
 package = "oxisqlite-time"
-version = "0.4.1"
+version = "0.4.2"
 path = "../oxisqlite-time"
 features = ["static"]
 optional = true
 
 [dependencies.limbo_uuid]
 package = "oxisqlite-uuid"
-version = "0.4.1"
+version = "0.4.2"
 path = "../oxisqlite-uuid"
 features = ["static"]
 optional = true

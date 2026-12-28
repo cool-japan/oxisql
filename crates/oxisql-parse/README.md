@@ -213,6 +213,6 @@ workspace tests (2,755 with `--all-features`).
 
 ## License
 
-Apache-2.0 — COOLJAPAN OU (Team Kitasan).
-Copyright © 2024–2026 COOLJAPAN OU (Team Kitasan).
+Apache-2.0 — COOLJAPAN OU (Team KitaSan).
+Copyright © 2024–2026 COOLJAPAN OU (Team KitaSan).
 Repository: <https://github.com/cool-japan/oxisql>

@@ -1,7 +1,7 @@
 //! Synchronous (blocking) wrappers around [`SqliteConnection`].
 //!
-//! Enable with the `blocking` feature flag. Each method drives the async
-//! runtime via a freshly-built `current_thread` runtime.
+//! Enable with the `blocking` feature flag. Each method runs the asynchronous one to its end on the calling thread. No
+//! runtime is needed, and inside of one the methods work, too; they hold up its thread for as long as they take.
 //!
 //! # Example
 //!
@@ -21,56 +21,19 @@ use oxisql_core::{
 };
 
 use crate::connection::SqliteConnection;
+use crate::OldFiles;
+use std::future::Future;
 
-// ── runtime helpers ─────────────────────────────────────────────────────────────
-
-/// Build a fresh `current_thread` Tokio runtime and drive `fut` to completion.
-///
-/// Used for all blocking wrappers that cannot satisfy `'static` bounds (i.e.
-/// any call that borrows `self` parameters from the caller's stack). A fresh
-/// runtime is created on each call to avoid conflicts with any outer Tokio
-/// context.
-fn block_local<F, T>(fut: F) -> Result<T, OxiSqlError>
-where
-    F: std::future::Future<Output = Result<T, OxiSqlError>>,
-{
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|e| OxiSqlError::Other(format!("runtime build error: {e}")))?;
-    rt.block_on(fut)
-}
-
-/// Drive a `Send + 'static` future to completion.
-///
-/// When inside a Tokio runtime, spawns a new OS thread to avoid the
-/// "cannot block the async executor" panic. Otherwise builds a fresh
-/// `current_thread` runtime.
-fn block_static<F, T>(fut: F) -> Result<T, OxiSqlError>
-where
-    F: std::future::Future<Output = Result<T, OxiSqlError>> + Send + 'static,
-    T: Send + 'static,
-{
-    match tokio::runtime::Handle::try_current() {
-        Ok(handle) => std::thread::spawn(move || handle.block_on(fut))
-            .join()
-            .map_err(|_| OxiSqlError::Other("blocking thread panicked".into()))?,
-        Err(_) => {
-            let rt = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|e| OxiSqlError::Other(format!("runtime build error: {e}")))?;
-            Ok(rt.block_on(fut)?)
-        }
-    }
+/// Runs a call to its end on this thread. No runtime is needed, and inside of one it works, too.
+fn block_on<T>(call: impl Future<Output = Result<T, OxiSqlError>>) -> Result<T, OxiSqlError> {
+    limbo::support::block_on(call)
 }
 
 // ── SqliteConnectionBlocking ────────────────────────────────────────────────────
 
 /// A synchronous (blocking) wrapper around [`SqliteConnection`].
 ///
-/// All methods drive the underlying async API to completion using a freshly
-/// built `current_thread` runtime. Activate via `--features blocking`.
+/// All methods run the asynchronous API to its end on the calling thread. Activate via `--features blocking`.
 #[derive(Clone)]
 pub struct SqliteConnectionBlocking(SqliteConnection);
 
@@ -84,8 +47,18 @@ impl SqliteConnectionBlocking {
     ///
     /// Returns [`OxiSqlError`] if the file cannot be opened or created.
     pub fn open(path: &str) -> Result<Self, OxiSqlError> {
-        let path_owned = path.to_owned();
-        let inner = block_static(async move { SqliteConnection::open(&path_owned).await })?;
+        let inner = block_on(SqliteConnection::open(path))?;
+        Ok(Self(inner))
+    }
+
+    /// The synchronous counterpart of [`SqliteConnection::open_with`]: what happens to a file of an earlier version that has
+    /// to be converted.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OxiSqlError`] if the file cannot be opened, created or converted.
+    pub fn open_with(path: &str, old_files: OldFiles) -> Result<Self, OxiSqlError> {
+        let inner = block_on(SqliteConnection::open_with(path, old_files))?;
         Ok(Self(inner))
     }
 
@@ -124,9 +97,7 @@ impl SqliteConnectionBlocking {
     ///
     /// Returns [`OxiSqlError`] if `bytes` is not a valid SQLite database image.
     pub fn open_from_bytes(bytes: &[u8]) -> Result<Self, OxiSqlError> {
-        let bytes_owned = bytes.to_vec();
-        let inner =
-            block_static(async move { SqliteConnection::open_from_bytes(&bytes_owned).await })?;
+        let inner = block_on(SqliteConnection::open_from_bytes(bytes))?;
         Ok(Self(inner))
     }
 
@@ -141,7 +112,7 @@ impl SqliteConnectionBlocking {
     ///
     /// Propagates any error from the underlying async [`oxisql_core::Connection::execute`].
     pub fn execute(&self, sql: &str, params: &[&dyn ToSqlValue]) -> Result<u64, OxiSqlError> {
-        block_local(self.0.execute(sql, params))
+        block_on(self.0.execute(sql, params))
     }
 
     /// Execute a `SELECT` statement and return all result rows.
@@ -150,7 +121,7 @@ impl SqliteConnectionBlocking {
     ///
     /// Propagates any error from the underlying async [`oxisql_core::Connection::query`].
     pub fn query(&self, sql: &str, params: &[&dyn ToSqlValue]) -> Result<Vec<Row>, OxiSqlError> {
-        block_local(self.0.query(sql, params))
+        block_on(self.0.query(sql, params))
     }
 
     /// Execute multiple semicolon-separated SQL statements.
@@ -161,7 +132,7 @@ impl SqliteConnectionBlocking {
     ///
     /// Propagates any error from the underlying async [`oxisql_core::Connection::execute_batch`].
     pub fn execute_batch(&self, sql: &str) -> Result<u64, OxiSqlError> {
-        block_local(self.0.execute_batch(sql))
+        block_on(self.0.execute_batch(sql))
     }
 
     /// Lightweight connectivity check (executes `SELECT 1`).
@@ -170,7 +141,7 @@ impl SqliteConnectionBlocking {
     ///
     /// Returns an error if the connection is broken.
     pub fn ping(&self) -> Result<(), OxiSqlError> {
-        block_local(self.0.ping())
+        block_on(self.0.ping())
     }
 
     /// Compile a SQL statement for repeated synchronous execution.
@@ -179,7 +150,7 @@ impl SqliteConnectionBlocking {
     ///
     /// Propagates any error from the underlying async [`oxisql_core::Connection::prepare`].
     pub fn prepare(&self, sql: &str) -> Result<SqliteBlockingPrepared<'_>, OxiSqlError> {
-        let inner = block_local(self.0.prepare(sql))?;
+        let inner = block_on(self.0.prepare(sql))?;
         Ok(SqliteBlockingPrepared(inner))
     }
 
@@ -189,7 +160,7 @@ impl SqliteConnectionBlocking {
     ///
     /// Propagates any error from the underlying async [`oxisql_core::Connection::transaction`].
     pub fn transaction(&self) -> Result<SqliteBlockingTransaction<'_>, OxiSqlError> {
-        let inner = block_local(self.0.transaction())?;
+        let inner = block_on(self.0.transaction())?;
         Ok(SqliteBlockingTransaction(inner))
     }
 
@@ -199,7 +170,7 @@ impl SqliteConnectionBlocking {
     ///
     /// Propagates any error from the underlying async [`oxisql_core::Connection::tables`].
     pub fn tables(&self) -> Result<Vec<TableInfo>, OxiSqlError> {
-        block_local(self.0.tables())
+        block_on(self.0.tables())
     }
 
     /// List all columns of the named table.
@@ -208,7 +179,7 @@ impl SqliteConnectionBlocking {
     ///
     /// Propagates any error from the underlying async [`oxisql_core::Connection::columns`].
     pub fn columns(&self, table: &str) -> Result<Vec<ColumnInfo>, OxiSqlError> {
-        block_local(self.0.columns(table))
+        block_on(self.0.columns(table))
     }
 
     /// List all indexes defined on the named table.
@@ -217,7 +188,7 @@ impl SqliteConnectionBlocking {
     ///
     /// Propagates any error from the underlying async [`oxisql_core::Connection::indexes`].
     pub fn indexes(&self, table: &str) -> Result<Vec<IndexInfo>, OxiSqlError> {
-        block_local(self.0.indexes(table))
+        block_on(self.0.indexes(table))
     }
 
     /// List all foreign-key constraints on the named table.
@@ -226,7 +197,7 @@ impl SqliteConnectionBlocking {
     ///
     /// Propagates any error from the underlying async [`oxisql_core::Connection::foreign_keys`].
     pub fn foreign_keys(&self, table: &str) -> Result<Vec<ForeignKeyInfo>, OxiSqlError> {
-        block_local(self.0.foreign_keys(table))
+        block_on(self.0.foreign_keys(table))
     }
 }
 
@@ -252,7 +223,7 @@ impl<'a> SqliteBlockingTransaction<'a> {
     ///
     /// Propagates any error from the underlying async [`Transaction::execute`].
     pub fn execute(&mut self, sql: &str, params: &[&dyn ToSqlValue]) -> Result<u64, OxiSqlError> {
-        block_local(self.0.execute(sql, params))
+        block_on(self.0.execute(sql, params))
     }
 
     /// Execute a `SELECT` statement within the transaction.
@@ -265,7 +236,7 @@ impl<'a> SqliteBlockingTransaction<'a> {
         sql: &str,
         params: &[&dyn ToSqlValue],
     ) -> Result<Vec<Row>, OxiSqlError> {
-        block_local(self.0.query(sql, params))
+        block_on(self.0.query(sql, params))
     }
 
     /// Commit all changes made within this transaction.
@@ -274,7 +245,7 @@ impl<'a> SqliteBlockingTransaction<'a> {
     ///
     /// Propagates any error from the underlying async [`Transaction::commit`].
     pub fn commit(self) -> Result<(), OxiSqlError> {
-        block_local(self.0.commit())
+        block_on(self.0.commit())
     }
 
     /// Roll back all changes made within this transaction.
@@ -283,7 +254,7 @@ impl<'a> SqliteBlockingTransaction<'a> {
     ///
     /// Propagates any error from the underlying async [`Transaction::rollback`].
     pub fn rollback(self) -> Result<(), OxiSqlError> {
-        block_local(self.0.rollback())
+        block_on(self.0.rollback())
     }
 }
 
@@ -301,7 +272,7 @@ impl<'a> SqliteBlockingPrepared<'a> {
     ///
     /// Propagates any error from the underlying async [`PreparedStatement::execute`].
     pub fn execute(&mut self, params: &[&dyn ToSqlValue]) -> Result<u64, OxiSqlError> {
-        block_local(self.0.execute(params))
+        block_on(self.0.execute(params))
     }
 
     /// Execute the prepared statement as a query and return all result rows.
@@ -310,7 +281,7 @@ impl<'a> SqliteBlockingPrepared<'a> {
     ///
     /// Propagates any error from the underlying async [`PreparedStatement::query`].
     pub fn query(&mut self, params: &[&dyn ToSqlValue]) -> Result<Vec<Row>, OxiSqlError> {
-        block_local(self.0.query(params))
+        block_on(self.0.query(params))
     }
 
     /// Return the original SQL string this statement was prepared with.

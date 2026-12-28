@@ -3,10 +3,8 @@
 
 //! `oxisql-sqlite-compat` — Pure-Rust SQLite-compatible backend for OxiSQL.
 //!
-//! Wraps [oxisqlite](https://github.com/cool-japan/oxisql) — a C-free fork of
-//! [Limbo](https://github.com/tursodatabase/limbo) 0.0.22 with all C/C++
-//! dependencies stripped — and implements [`Connection`] so that any OxiSQL
-//! consumer can use SQLite without linking `libsqlite3` or any C/C++ dependency.
+//! Implements [`Connection`] on top of `oxisqlite`, OxiSQL's own asynchronous interface to the engine `turso_core`, so that
+//! any OxiSQL consumer can use SQLite files without linking `libsqlite3` or any other C/C++ dependency.
 //!
 //! # Quick start
 //!
@@ -41,26 +39,29 @@
 //! # }
 //! ```
 //!
-//! # Limbo version caveats (0.0.22)
+//! # Files of earlier versions
 //!
-//! - **Affected-row count**: Limbo's `execute()` returns a status code, not an
-//!   affected-row count.  This crate issues `SELECT changes()` after each DML
-//!   to retrieve the count, which adds one round-trip per write operation.
-//! - **Positional parameters**: Limbo only supports `?` placeholders.  OxiSQL
-//!   uses `$1`, `$2`, …  — this crate performs a quote-aware rewrite before each
-//!   statement is prepared.
-//! - **Named parameters**: Not supported (upstream limbo 0.0.22 limitation).
-//!   Calling code should use positional parameters only.
-//! - **Prepared-statement caching**: limbo 0.0.22 / oxisqlite does not cache
-//!   compiled bytecode.  The [`PreparedStatement`] wrapper re-prepares on every call.
-//! - **Savepoints**: Not supported.  Calling `savepoint` / `rollback_to_savepoint`
-//!   / `release_savepoint` returns `OxiSqlError::Other`.
+//! Versions 0.1.2 to 0.4.1 had another engine and have written files that SQLite and this version read differently. Such a file
+//! is not opened before it is converted: [`upgrade_file`] does that, [`check_file`] says what is wrong, and
+//! [`SqliteConnection::open_with`] does both when a program starts. Make a copy before. Once a file is converted, no program
+//! with OxiSQL 0.4.1 or older may open it again.
+//!
+//! # What to know
+//!
+//! - `execute`, `query` and `prepare` take one statement; `execute_batch` runs all of a text.
+//! - Placeholders are `$1`, `$2`, … (the N-th value), `?`, `?1`, and names (`:name`, `@name`, `$name`). One without a value is
+//!   an error.
+//! - All clones of a [`SqliteConnection`] are one connection with one transaction. What other tasks do waits for its end.
+//! - Savepoints work: `savepoint`, `release_savepoint` and `rollback_to_savepoint` of a transaction.
+//! - Between processes, a file belongs to the one that writes it until it closes the file.
+//!
+//! The README describes each of these.
 //!
 //! [`Connection`]: oxisql_core::Connection
-//! [`PreparedStatement`]: oxisql_core::PreparedStatement
 
 pub mod connection;
 pub mod error;
+mod turn;
 pub mod types;
 
 #[cfg(feature = "blocking")]
@@ -68,5 +69,11 @@ pub mod blocking;
 #[cfg(feature = "blocking")]
 pub use blocking::{SqliteBlockingPrepared, SqliteBlockingTransaction, SqliteConnectionBlocking};
 
+/// The examples of the README, which are compiled as tests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
+
 pub use connection::SqliteConnection;
 pub use error::SqliteCompatError;
+pub use limbo::{check_file, upgrade_file, FileCheck, Finding, OldFiles, Remedy, UpgradeOptions};

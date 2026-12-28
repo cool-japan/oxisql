@@ -22,13 +22,13 @@ datafusion = ["dep:oxisql-datafusion", "dep:arrow"]
 redb = ["embedded", "oxisql-embedded/redb-storage"]
 fjall = ["embedded", "oxisql-embedded/fjall-storage"]
 sled = ["embedded", "oxisql-embedded/sled-storage"]
-# Pure-Rust SQLite-compat backend via Limbo (no C/C++ dependencies)
+# Pure-Rust SQLite-compat backend (no C/C++ dependencies)
 sqlite = ["dep:oxisql-sqlite-compat"]
 # Connection pooling: pools for postgres, mysql, embedded backends
 pool-postgres = ["dep:oxisql-pool", "oxisql-pool/postgres"]
 pool-mysql = ["dep:oxisql-pool", "oxisql-pool/mysql"]
 pool-embedded = ["dep:oxisql-pool", "oxisql-pool/embedded"]
-# Pure-Rust SQLite-compat pool (Limbo)
+# Pure-Rust SQLite-compat pool
 pool-sqlite-compat = ["dep:oxisql-pool", "oxisql-pool/sqlite-compat", "dep:oxisql-sqlite-compat"]
 # Migration runner
 migrate = ["dep:oxisql-migrate", "oxisql-migrate/migrate"]

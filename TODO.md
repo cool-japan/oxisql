@@ -1,28 +1,27 @@
-# OxiSQL TODO — v0.4.1
+# OxiSQL TODO — v0.4.2
 
-Last updated: 2026-08-07
+Last updated: 2026-12-28
 
-MSRV 1.89 · License Apache-2.0 · 18 workspace crates (11 facade/drivers + 7 C-free
-oxisqlite-* engine) plus 2 ancillary, non-member patch-shim crates:
+MSRV 1.89 · License Apache-2.0 · 18 workspace crates (11 facade/drivers + `oxisqlite`
+on the engine `turso_core` + 6 crates of the engine used until 0.4.1) plus 2 ancillary,
+non-member patch-shim crates:
 `whoami-patched`, `zstd-shim` (a third, `rustls-rustcrypto-patched`, was
 retired once `oxitls`'s published `oxitls-rustcrypto-provider` fork became
-webpki-free by construction — see Q2 below) · ~183,534 lines of Rust across
-481 `.rs` files (≈63.2k facade/drivers + ≈117.5k engine + ≈2.8k vendored
-patch shims; verified 2026-08-07 via `tokei`) · 2,261
-tests passing default-features (2,755 with `--all-features`) (nextest,
-verified 2026-08-07), 0
-failing (31 skipped default-features, 90 with `--all-features`, mostly
+webpki-free by construction — see Q2 below) · ~211,900 lines of Rust across
+545 `.rs` files (verified 2026-12-28 via `tokei`) · 2,524
+tests passing default-features (3,095 with `--all-features`) (nextest,
+verified 2026-12-28), 0
+failing (30 skipped default-features, 90 with `--all-features`, mostly
 live-server-gated) · 0 build warnings · 0 clippy warnings
-(`--all-targets --all-features`, verified 2026-08-07) ·
+(`--all-targets --all-features`, verified 2026-12-28) ·
 C-free proven (`CC=/usr/bin/false cargo build --workspace` → EXIT 0) ·
 `cargo deny check licenses bans sources` PASS; a full `cargo deny check` FAILS on
-advisories (4 tracked as of 2026-07-17: `quick-xml` RUSTSEC-2026-0194/-0195 —
-high-severity, reached only via `oxisqlite-core`'s dev-only `pprof`/`inferno`
-benchmark dependency — `paste` + `rustls-pemfile` unmaintained; `rsa` 0.9.10
-Marvin RUSTSEC-2023-0071 is now `[advisories] ignore`d in `deny.toml` — see
-Q3 below, unreachable since OxiSQL is TLS-client-only); `cargo audit`
-additionally flags `fxhash` + `instant` as unmaintained (no safe upgrade yet
-for any of the remaining findings).
+advisories, and with `--all-features` on the licences of `varint-rs` and
+`xxhash-rust` (as of 2026-12-28; the README lists what is left under "Pure Rust —
+FFI eliminated"). `rsa` 0.9.10 Marvin RUSTSEC-2023-0071 is `[advisories] ignore`d in
+`deny.toml` — see Q3 below, unreachable since OxiSQL is TLS-client-only. To do:
+`p256` 0.14, `p384` 0.14 and `curve25519-dalek` 5.1 in `oxitls-rustcrypto-provider`,
+which repairs RUSTSEC-2026-0387 and RUSTSEC-2026-0620.
 
 ## Release History
 
@@ -40,6 +39,23 @@ for any of the remaining findings).
 - [x] **0.3.4** released (2026-07-18) — packaging-only patch: inter-crate dependency floors tightened from the minor-only caret `"0.3"` / `"0.4"` to the exact `"0.3.4"`, so a stale `Cargo.lock` can no longer pair a newer caller with an older engine (the `open_from_bytes` "resolves yet fails to compile" case). No source changes; whole 17-crate family re-published together.
 - [x] **0.4.0** released (2026-07-18) — consolidated forward baseline: all inter-crate floors pinned to the full-triple `"0.4.0"`, carrying the 0.3.4 fix into the `0.4.x` line and giving the 0.3.3 internal breaking changes (`Params::Named` key type; parser `Token` lifetime) a proper minor-version home. No source-code changes since 0.3.3.
 - [x] **0.4.1** released (2026-08-07) — `CREATE TRIGGER`/`DROP TRIGGER` + full row-trigger execution, `TEMP` objects and `ATTACH`/`DETACH DATABASE` (new per-connection database registry, closing all six former `todo!("temp databases not implemented yet")` sites), `PRAGMA index_list`/`index_info`, fuzz targets (`fuzz/`), runnable quickstart examples for every facade/driver crate, `rustfmt.toml`/`clippy.toml`; new crate **`oxisql-cache`** (`SqlQueryCache`/`SqlPlanCache`/`CachedQueryRunner`, facade `cache` feature) inverting the former oxisql⇄oxistore dependency cycle — first publish; `PRAGMA page_size`/`auto_vacuum = 2` process-abort fixes, three release-active B-tree `assert!()`s converted to typed `Corrupt` errors, JSONB malformed-blob UB fix, four unmessaged `Table` root-page/drop panics now typed errors (breaking `oxisqlite-core::Table::get_root_page()` signature, not facade-reachable); dependency bumps `oxiarc-zstd` → `0.4.1`, `oxitls` → `0.3.0`, `oxistore-cache` → `0.3.0`. 2,261 tests passing default-features (2,755 with `--all-features`), 0 failing.
+- [x] **0.4.2** released (2026-12-28) — the SQLite-compatible engine is `turso_core` 0.9.0-pre.10 instead of the fork of limbo, which damaged databases; `check_file` and `upgrade_file` for the files of earlier versions.
+
+## 0.4.2: the SQLite-compatible engine is `turso_core`
+
+The fork of limbo damages databases (see `CHANGELOG.md`, 0.4.2). `oxisqlite` stands on
+`turso_core` 0.9.0-pre.10 from crates.io now, and the six crates of the fork (`oxisqlite-core`,
+`-ext`, `-macros`, `-sqlite3-parser`, `-time`, `-uuid`) are used by nothing in the
+workspace. **Every open entry below that names one of these six crates is about the old
+engine and is no longer worked on.**
+
+- [x] The six crates are not published any more (`publish = false`; 0.4.1 is their last version on crates.io).
+- [ ] Remove them from this repository.
+- [ ] When a stable `turso_core` with the repair of its issue #13378 is out: remove
+  `crates/oxisqlite/src/cache.rs` (the page cache that grows with the transaction).
+- [ ] When `turso_core` has locks that several processes can share in a stable version
+  (its option `with_multiprocess_wal`): let a writer and readers of different
+  processes have a file open at the same time, as SQLite does in WAL mode.
 
 ## Done in 0.1.2
 
@@ -111,7 +127,7 @@ are OxiSQL's own roadmap, not "blocked on limbo upstream".
 - [x] **PostgreSQL logical replication (`oxisql-postgres`, opt-in `replication` feature; `postgres-replication` on the facade).** CDC-style streaming via `PgReplicationConnection::{connect, identify_system, create_replication_slot, drop_replication_slot, start_logical_replication}` returning a `ReplicationStream`; full `pgoutput` wire-protocol decoding, LSN parsing/formatting, `COPY BOTH` streaming with a background reader + keepalive task, and brace/quote/escape-aware array-literal text decoding. New `postgres-protocol` workspace dependency.
 - [x] **SQL surface growth (`oxisqlite-core`).** `CREATE TABLE ... AS SELECT`; `EXCEPT`/`INTERSECT` compound-`SELECT` operators (`NULL`-aware, strict left-to-right grouping with `UNION`/`UNION ALL`); `ON CONFLICT` on `CREATE TABLE` column/table constraints; `OFFSET`/`ORDER BY`/`WITH` on the outer compound `SELECT`; parenthesized join sources (`FROM (t1 JOIN t2 ON ...)`); `REGEXP` operator/`regexp()` function; more `printf()` format specifiers (`%i`, `%x`/`%X`, `%o`, `%c`, `%e`/`%E`); virtual-table `ORDER BY` pushdown into `xBestIndex`.
 - [x] **Named parameter binding in the raw engine (`oxisqlite`).** `:name`/`@name`/`$name`/`#name` placeholders now bind correctly in `Statement::query`/`execute` — previously an unconditional panic.
-- [x] **Windows file locking (`oxisqlite-core`).** Real `LockFileEx`/`UnlockFileEx`-backed locking (`io/windows.rs`) via a new, Windows-only `windows-sys` dependency — previously an unconditional panic on that path.
+- [x] **Windows file locking (`oxisqlite-core`).** Real `LockFileEx`/`UnlockFileEx`-backed locking (`io/windows.rs`) via a new, Windows-only `windows-sys` dependency — previously an unconditional panic on that path. (Not used since 0.4.2; the new locking on Windows has been compiled only and never run.)
 - [x] **Index-based access restored for `DELETE`/`UPDATE` (`oxisqlite-core`, `index_experimental` feature).** Re-enabled after the real corruption hazard behind the original disabling ([limbo#1714](https://github.com/tursodatabase/limbo/issues/1714)) was properly fixed: the optimizer now keeps an index-based plan only when proven safe (non-looping rowid lookup, or a range scan/seek whose own key the statement provably cannot shift under it), otherwise still falls back to a full table scan.
 - [x] **B-tree index-page balance panic/corruption fix (`oxisqlite-core`).** `insert_into_cell` no longer takes the in-place insert path when the target position lies beyond the page's physical cell count while overflow cells are pending — previously a panic (debug) or silent page corruption (release), reachable from ordinary index-heavy `JOIN` workloads whose transient automatic index grew deep enough to rebalance an interior index page.
 - [x] **MVCC/WAL durability hardening (`oxisqlite-core`).** Fixed a transaction-removal race (typed errors instead of panics on concurrent commit/rollback), a commit-ordering bug where a transaction could be marked visible in memory before its WAL persist completed (crash-window data-loss gap), and WAL checkpoint bookkeeping so `checkpoint_seq`/`salt_1` evolve correctly on every fully-backfilled checkpoint and frame-cache bookkeeping doesn't grow unboundedly across repeated partial checkpoints.
@@ -152,11 +168,12 @@ oxisql (facade)
   +-- oxisql-embedded     (GlueSQL in-memory + fjall/redb persistent engines)
   +-- oxisql-postgres     (tokio-postgres wire protocol client)
   +-- oxisql-mysql        (mysql_async wire protocol client)
-  +-- oxisql-sqlite-compat (pure-Rust SQLite over the in-tree oxisqlite engine)
+  +-- oxisql-sqlite-compat (SQLite files and in-memory databases over oxisqlite)
   +-- oxisql-datafusion   (DataFusion TableProvider bridge)
   +-- oxisql-pool         (connection pooling)
   +-- oxisql-migrate      (migration runner)
-  +-- oxisqlite-*         (7-crate C-free engine: forked from limbo 0.0.22)
+  +-- oxisqlite           (asynchronous layer on the engine turso_core)
+  +-- oxisqlite-*         (6 crates, the engine until 0.4.1: not used any more)
 ```
 
 ## Cross-Cutting Priorities (historical — all complete)

@@ -27,11 +27,11 @@ use sealed::Sealed;
 /// These can be supplied in a few ways:
 ///
 /// - For heterogeneous parameter lists of 16 or less items a tuple syntax is supported
-///     by doing `(1, "foo")`.
+///   by doing `(1, "foo")`.
 /// - For heterogeneous parameter lists of 16 or greater, the `limbo::params!` macro is supported
-///     by doing `limbo::params![1, "foo"]`.
+///   by doing `limbo::params![1, "foo"]`.
 /// - For homogeneous parameter types (where they are all the same type), const arrays are
-///     supported by doing `[1, 2, 3]`.
+///   supported by doing `[1, 2, 3]`.
 ///
 /// # Example (positional)
 ///
@@ -62,11 +62,11 @@ use sealed::Sealed;
 /// # Named parameters
 ///
 /// - For heterogeneous parameter lists of 16 or less items a tuple syntax is supported
-///     by doing `(("key1", 1), ("key2", "foo"))`.
+///   by doing `(("key1", 1), ("key2", "foo"))`.
 /// - For heterogeneous parameter lists of 16 or greater, the `limbo::params!` macro is supported
-///     by doing `limbo::named_params!["key1": 1, "key2": "foo"]`.
+///   by doing `limbo::named_params!["key1": 1, "key2": "foo"]`.
 /// - For homogeneous parameter types (where they are all the same type), const arrays are
-///     supported by doing `[("key1", 1), ("key2, 2), ("key3", 3)]`.
+///   supported by doing `[("key1", 1), ("key2, 2), ("key3", 3)]`.
 ///
 /// # Example (named)
 ///
@@ -100,8 +100,7 @@ pub enum Params {
     None,
     Positional(Vec<Value>),
     /// `(name, value)` pairs. `name` includes its `:`/`@`/`$`/`#` prefix
-    /// character, exactly as `oxisqlite_core::parameters::Parameters` stores
-    /// and looks it up. `Cow` so the overwhelmingly common case — a
+    /// character, exactly as it stands in the statement. `Cow` so the overwhelmingly common case — a
     /// `'static` placeholder-name literal, e.g. `[(":name", value)]` — is
     /// borrowed rather than allocated; owned `String` keys still work and
     /// allocate as before.

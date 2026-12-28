@@ -237,7 +237,7 @@ async fn connect_memory_end_to_end() {
 }
 
 // When the `sqlite` feature is disabled, sqlite:// is an unsupported URI.
-// When the `sqlite` feature is enabled, sqlite:// opens a Limbo connection.
+// When the `sqlite` feature is enabled, sqlite:// opens a connection of `oxisql-sqlite-compat`.
 #[cfg(not(feature = "sqlite"))]
 #[tokio::test]
 async fn unknown_scheme_returns_unsupported_uri() {
@@ -252,7 +252,7 @@ async fn unknown_scheme_returns_unsupported_uri() {
 #[cfg(feature = "sqlite")]
 #[tokio::test]
 async fn sqlite_scheme_connects_when_feature_enabled() {
-    // sqlite::memory: opens an in-memory Limbo SQLite database
+    // sqlite::memory: opens a SQLite database in memory
     let result = oxisql::connect("sqlite::memory:").await;
     assert!(
         result.is_ok(),

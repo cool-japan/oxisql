@@ -24,7 +24,7 @@ oxisqlite extension API.
 Part of a COOLJAPAN C-free fork of limbo 0.0.22 (MIT). Full attribution and
 per-component licensing are recorded in the repo-root [`/NOTICE`](../../NOTICE).
 
-Copyright © 2024–2026 COOLJAPAN OU (Team Kitasan). COOLJAPAN code is licensed
+Copyright © 2024–2026 COOLJAPAN OU (Team KitaSan). COOLJAPAN code is licensed
 under **Apache-2.0**; upstream limbo code remains under MIT (see
 [`/NOTICE`](../../NOTICE)).
 

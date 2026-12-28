@@ -1,0 +1,257 @@
+# 1 in order
+1,'one',1,1.5
+2,'two',2,1.5
+3,'Three',3,1.5
+4,'four',NULL,1.5
+5,NULL,5,1.5
+# 2 in order
+5,5,5
+# 3 in order
+6,'six',6,1.5,6
+7,'seven',7,1.5,7
+# 4 fails
+# 5 fails
+# 6 in order
+7,8
+# 7 in order
+2
+1
+2
+3
+4
+5
+6
+7
+8
+10
+# 8 in order
+11,'six'
+1,'eight'
+1,'eight',8,1.5
+2,'two',2,1.5
+3,'Three',3,1.5
+4,'four',NULL,1.5
+5,NULL,5,1.5
+7,'seven',7,1.5
+10,'ten',10,1.5
+11,'six',6,1.5
+# 9 fails
+# 10 in order
+12
+# 11 in order
+2,'zwei/two',22
+14,'vierzehn',14
+2,'zwei/two'
+# 12 in order
+7,'seven',7,1.5
+1,'eight',8,1.5
+10,'ten',10,1.5
+12,'twelve',12,1.5
+14,'vierzehn',14,1.5
+2,'zwei/two',22,1.5
+15,'x',70,1.5
+# 12 a in order
+7,'seven',7,9.0
+1,'eight',8,1.5
+# 13 in order
+0,'zwei/two'
+# 14 in order
+5
+4,NULL
+3,3
+5,5
+14,14
+2,22
+15,70
+11,106
+7,107
+1,108
+10,110
+12,112
+12,112
+10,110
+1,108
+7,107
+11,106
+# 15 fails
+# 16 in order
+1010,'ten',110
+1011,'six',106
+1012,'twelve',112
+1014,'vierzehn',14
+1015,'x',70
+# 17 fails
+# 18 in order
+1
+'pair',113
+# 19
+108
+107
+106
+# 19 a in order
+3
+2,'zwei/two',22
+3,'Three',3
+4,'four',NULL
+5,NULL,5
+1010,'pair',113
+1012,'twelve',112
+1014,'vierzehn',14
+1015,'x',70
+# 20 in order
+2
+'zwei/two'
+'x'
+'vierzehn'
+'twelve'
+'pair'
+'four'
+'four'
+'pair'
+'twelve'
+'vierzehn'
+'x'
+'zwei/two'
+4
+# 21
+'ok'
+# 22 in order
+1,'only this'
+6
+0
+# 23 in order
+100,'one'
+102,'three'
+# 24 fails
+# 25 in order
+200,'kept'
+# 26 fails
+# 27 fails
+# 28
+0
+# 28 a in order
+2
+2
+1,1
+# 29 in order
+3,'+401'
+4,'y>z'
+5,'-400'
+'log',5
+# 30 fails
+# 31 in order
+3,5
+'z'
+6,'after it'
+# 32 fails
+# 33 in order
+1,10,'b'
+2,10,NULL
+3,2,NULL
+4,NULL,NULL
+3,2,NULL
+4,NULL,NULL
+# 34 fails
+# 35 in order
+77
+# 36 fails
+# 36 a
+# 37 fails
+# 38 fails
+# 39 fails
+# 40 in order
+7,'integer','x','text'
+2,'integer','5','text'
+# 41 in order
+2,'5',2.0
+3,'x',3.0
+7,'x',2.0
+'a'
+'beta'
+'c'
+# 42 in order
+10,9
+100,100
+102,102
+1012,112
+1010,113
+200,200
+# 43 in order
+'z',2
+'vierzehn',28
+'zwei/two',44
+'x',140
+'one',200
+'three',204
+'twelve',224
+'pair',226
+'kept',400
+18,2936
+# 44 in order
+'X',70
+'ONE',100
+'THREE',102
+'TWELVE',112
+'PAIR',113
+'KEPT',200
+6
+# 45 in order
+100
+102
+200
+401
+1010
+1012
+1014
+1015
+# 46 in order
+8
+# 47 in order
+'sqlite_autoindex_t_1'
+'t'
+'t_b'
+'t_expr'
+'t_nocase'
+'t_part'
+'ok'
+# 48 fails
+# 49 in order
+0
+# 50 in order
+1,'x'
+2,'y'
+'table','child','child'
+'table','copy','copy'
+'index','i d x','it''s a name'
+'table','it''s a name','it''s a name'
+'table','log','log'
+'table','parent','parent'
+'table','renamed','renamed'
+'index','sqlite_autoindex_parent_1','parent'
+'index','sqlite_autoindex_without_rowid_or_strict_1','without_rowid_or_strict'
+'table','sqlite_sequence','sqlite_sequence'
+'table','strict','strict'
+'trigger','tr','it''s a name'
+'view','w','w'
+'table','wide','wide'
+'index','wide_c','wide'
+'table','without_rowid_or_strict','without_rowid_or_strict'
+# 51 in order
+'it''s a name',2
+'log',6
+'log',6
+'child'
+'copy'
+'log'
+'parent'
+'renamed'
+'sqlite_autoindex_parent_1'
+'sqlite_autoindex_without_rowid_or_strict_1'
+'sqlite_sequence'
+'strict'
+'wide'
+'wide_c'
+'without_rowid_or_strict'
+# 52 in order
+7
+'ok'

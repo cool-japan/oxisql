@@ -108,7 +108,7 @@ ARC, LFU, W-TinyLFU) live in
 
 ## License
 
-Apache-2.0 — Copyright © 2024–2026 COOLJAPAN OU (Team Kitasan).
+Apache-2.0 — Copyright © 2024–2026 COOLJAPAN OU (Team KitaSan).
 
 [`SqlQueryCache`]: https://docs.rs/oxisql-cache/latest/oxisql_cache/struct.SqlQueryCache.html
 [`SqlPlanCache<P>`]: https://docs.rs/oxisql-cache/latest/oxisql_cache/struct.SqlPlanCache.html

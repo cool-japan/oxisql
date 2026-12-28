@@ -9,26 +9,19 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-fallible-iterator = "0.3"
 
-# The C-free SQLite-compatible engine: `open_from_bytes` parses arbitrary
+# The C-free SQLite-compatible engine: `open_from_bytes` reads arbitrary
 # bytes as a full on-disk SQLite database image (header, pager, B-tree,
-# overflow pages, records) — the documented attack surface for the 8
-# panic-DoS bugs fixed in the vendored parser. `blocking` avoids needing a
-# Tokio runtime inside the fuzz harness.
+# overflow pages, records). `blocking` avoids needing a Tokio runtime inside
+# the fuzz harness.
 [dependencies.oxisql-sqlite-compat]
 path = "../crates/oxisql-sqlite-compat"
 features = ["blocking"]
 
-# The hand-written SQL lexer/parser (pre-generated from the `lemon` grammar,
-# no C generator at build time): feeds arbitrary bytes straight into the
-# tokenizer/parser, independent of any on-disk file format. Dependency key
-# matches the crate's own `[lib] name` (`limbo_sqlite3_parser`), package
-# resolves to the actual on-disk crate — same rename pattern used by
-# `oxisqlite-core`'s own Cargo.toml.
-[dependencies.limbo_sqlite3_parser]
-package = "oxisqlite-sqlite3-parser"
-path = "../crates/oxisqlite-sqlite3-parser"
+# The layer below it: takes the statements of a text apart with the parser of
+# the engine, independent of any on-disk file format.
+[dependencies.oxisqlite]
+path = "../crates/oxisqlite"
 
 # Use an independent workspace for the fuzz crate: `libfuzzer-sys` requires
 # nightly, and detaching this `[workspace]` (rather than joining the root

@@ -1,7 +1,7 @@
 #![cfg(feature = "blocking")]
 //! Integration tests for the `blocking` feature of `oxisql-sqlite-compat`.
 //!
-//! These are synchronous tests — no `#[tokio::test]` or `.await`.
+//! These are synchronous tests — no `.await`, and a runtime only where one is to be in the way.
 
 use oxisql_sqlite_compat::blocking::SqliteConnectionBlocking;
 
@@ -93,4 +93,21 @@ fn prepare_execute_and_query() {
     let rows = sel.query(&[&1i64]).expect("query prepared");
     assert_eq!(rows.len(), 1);
     assert_eq!(sel.sql(), "SELECT id, label FROM items WHERE id = $1");
+}
+
+/// Synchronous code is often called from asynchronous code.
+#[tokio::test]
+async fn it_works_inside_of_a_runtime() {
+    let conn = SqliteConnectionBlocking::open_memory().expect("open_memory");
+    conn.execute_batch("CREATE TABLE t (v INTEGER); INSERT INTO t VALUES (1)")
+        .expect("create");
+    let mut dropped = conn.transaction().expect("begin transaction");
+    dropped.execute("DELETE FROM t", &[]).expect("delete");
+    drop(dropped);
+    let mut txn = conn.transaction().expect("begin transaction");
+    txn.execute("INSERT INTO t VALUES (2)", &[])
+        .expect("insert");
+    txn.commit().expect("commit");
+    let rows = conn.query("SELECT v FROM t", &[]).expect("select");
+    assert_eq!(rows.len(), 2);
 }

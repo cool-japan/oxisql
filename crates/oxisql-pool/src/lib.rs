@@ -44,7 +44,7 @@ pub enum PoolError {
     #[cfg(feature = "mysql")]
     #[error("mysql url error: {0}")]
     MysqlUrl(mysql_async::UrlError),
-    /// A SQLite pool error (Pure-Rust Limbo backend).
+    /// A SQLite pool error (Pure-Rust backend).
     #[cfg(feature = "sqlite")]
     #[error("sqlite pool error: {0}")]
     Sqlite(deadpool::managed::PoolError<oxisql_core::OxiSqlError>),
@@ -278,10 +278,10 @@ pub mod mysql;
 #[cfg(feature = "embedded")]
 pub mod embedded;
 
-/// Pure-Rust SQLite pool via Limbo (requires the `sqlite` or `sqlite-compat` feature).
+/// Pure-Rust SQLite pool (requires the `sqlite` or `sqlite-compat` feature).
 ///
 /// This module exposes `SqlitePool`, `SqliteManager`, and `new_sqlite_pool`
-/// backed by the Limbo engine (`oxisql-sqlite-compat`).  There are no C
+/// backed by `oxisql-sqlite-compat`.  There are no C
 /// dependencies.
 #[cfg(feature = "sqlite")]
 pub mod sqlite_compat;
@@ -313,7 +313,7 @@ pub enum OxidbPool {
     /// An embedded in-memory pool.
     #[cfg(feature = "embedded")]
     Embedded(embedded::EmbeddedPool),
-    /// A Pure-Rust SQLite connection pool (Limbo backend).
+    /// A Pure-Rust SQLite connection pool.
     #[cfg(feature = "sqlite")]
     Sqlite(sqlite_compat::SqliteCompatPool),
 }

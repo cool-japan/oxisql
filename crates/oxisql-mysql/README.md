@@ -220,7 +220,7 @@ connection pool, migrations, and DataFusion integration.
 
 ## License
 
-Apache-2.0 — Copyright © 2024–2026 COOLJAPAN OU (Team Kitasan).
+Apache-2.0 — Copyright © 2024–2026 COOLJAPAN OU (Team KitaSan).
 
 [`MyConnection`]: https://docs.rs/oxisql-mysql
 [`mysql_async`]: https://crates.io/crates/mysql_async

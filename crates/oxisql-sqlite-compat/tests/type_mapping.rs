@@ -301,3 +301,60 @@ async fn test_typed_column_null() {
     assert_eq!(rows[0].get_by_index(1), Some(&Value::Null));
     assert_eq!(rows[0].get_by_index(2), Some(&Value::Null));
 }
+
+/// A value takes the type that its column is declared with, as in SQLite. Up to 0.4.1 it kept its own.
+#[tokio::test]
+async fn a_value_takes_the_type_of_its_column() {
+    let conn = SqliteConnection::open_memory().await.expect("open");
+    conn.execute(
+        "CREATE TABLE event (id INTEGER PRIMARY KEY, level TEXT, amount INTEGER, share REAL)",
+        &[],
+    )
+    .await
+    .expect("create");
+    for level in [2_i64, 10, 9] {
+        conn.execute(
+            "INSERT INTO event (level, amount, share) VALUES ($1, $2, $3)",
+            &[&level, &"7", &"0.5"],
+        )
+        .await
+        .expect("insert");
+    }
+    let rows = conn
+        .query("SELECT level, amount, share FROM event ORDER BY level", &[])
+        .await
+        .expect("select");
+    let levels: Vec<String> = rows
+        .iter()
+        .map(|row| row.try_get("level").expect("a text"))
+        .collect();
+    assert_eq!(levels, ["10", "2", "9"]);
+    assert!(rows[0].try_get::<i64>("level").is_err());
+    assert_eq!(rows[0].try_get::<i64>("amount").expect("a number"), 7);
+    assert_eq!(rows[0].try_get::<f64>("share").expect("a number"), 0.5);
+    // A comparison with a number finds the text all the same.
+    let found = conn
+        .query("SELECT id FROM event WHERE level = $1", &[&10_i64])
+        .await
+        .expect("select");
+    assert_eq!(found.len(), 1);
+}
+
+/// A `LIMIT` without a value is an error, as in SQLite, and -1 is no limit. Up to 0.4.1 NULL was no limit, too.
+#[tokio::test]
+async fn a_limit_needs_a_value() {
+    let conn = SqliteConnection::open_memory().await.expect("open");
+    conn.execute("CREATE TABLE t (a INTEGER)", &[])
+        .await
+        .expect("create");
+    conn.execute("INSERT INTO t VALUES (1), (2), (3)", &[])
+        .await
+        .expect("insert");
+    let sql = "SELECT a FROM t ORDER BY a LIMIT $1";
+    let error = conn
+        .query(sql, &[&None::<i64>])
+        .await
+        .expect_err("no value");
+    assert!(error.to_string().contains("datatype mismatch"), "{error}");
+    assert_eq!(conn.query(sql, &[&-1_i64]).await.expect("all").len(), 3);
+}

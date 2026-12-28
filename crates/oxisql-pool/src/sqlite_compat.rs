@@ -1,10 +1,7 @@
 //! Pure-Rust SQLite connection pool via a custom [`deadpool::managed::Manager`]
-//! over `SqliteConnection` from `oxisql-sqlite-compat` (Limbo backend).
+//! over `SqliteConnection` from `oxisql-sqlite-compat`.
 //!
-//! This module provides an alternative to the `sqlite` (rusqlite, C-FFI) pool.
-//! Unlike the C-backed pool, this one has zero C dependencies — all storage
-//! logic runs through the [Limbo](https://github.com/tursodatabase/limbo) pure-Rust
-//! SQLite engine.
+//! There are no C dependencies: the storage engine below is written in Rust.
 //!
 //! # Feature gate
 //!
@@ -30,17 +27,24 @@
 //! # Connection lifecycle
 //!
 //! Each pool slot holds a single `SqliteConnection`.  When recycled, the
-//! manager issues `SELECT 1` to verify the connection is still functional.
+//! manager rolls back a transaction that was left open by a `BEGIN` without its
+//! `COMMIT`, and issues `SELECT 1` to verify the connection is still functional.
+//! A connection of which somebody has kept a clone that is at work is not handed
+//! out again; the pool opens a new one.
+//!
 //! For in-memory databases (`:memory:`) each pool slot is independent — there
 //! is no shared state between pool slots, which matches SQLite's behaviour for
 //! separate in-memory databases.
+//!
+//! The slots of a file work at the same time: any number of readers, and one
+//! writer; a second writer waits up to 5 seconds for its turn.
 
 use deadpool::managed::{Manager, Metrics, RecycleError, RecycleResult};
 use oxisql_core::Connection as OxiConnection;
 use oxisql_sqlite_compat::SqliteConnection;
 
 /// A `deadpool::managed::Manager` that creates and recycles [`SqliteConnection`]
-/// objects from the Limbo pure-Rust SQLite backend.
+/// objects.
 pub struct SqliteCompatManager {
     path: String,
 }
@@ -49,8 +53,8 @@ impl SqliteCompatManager {
     /// Create a new manager that opens SQLite databases at `path`.
     ///
     /// Pass `":memory:"` for in-memory databases.  For file-backed databases
-    /// each pool slot opens the same file — concurrent writes from multiple
-    /// slots are serialised by SQLite's WAL mode.
+    /// each pool slot opens the same file — writes from multiple slots run one
+    /// after the other, and readers do not wait for them.
     pub fn new(path: impl Into<String>) -> Self {
         Self { path: path.into() }
     }
@@ -69,7 +73,7 @@ impl Manager for SqliteCompatManager {
         conn: &mut SqliteConnection,
         _: &Metrics,
     ) -> RecycleResult<oxisql_core::OxiSqlError> {
-        conn.ping().await.map_err(RecycleError::Backend)
+        conn.recycle().await.map_err(RecycleError::Backend)
     }
 }
 
@@ -176,7 +180,7 @@ pub async fn new_sqlite_compat_pool(
 ///
 /// This name matches the old `sqlite.rs` API so that code importing
 /// `oxisql_pool::sqlite::new_sqlite_pool` continues to compile after the
-/// feature was migrated to the Limbo (Pure-Rust) backend.
+/// feature was migrated to the Pure-Rust backend.
 ///
 /// # Errors
 ///
@@ -192,7 +196,7 @@ pub async fn new_sqlite_pool(
 ///
 /// Downstream code that stored a `SqlitePool` value will continue to compile
 /// without changes after the `sqlite` feature was migrated to the Pure-Rust
-/// Limbo backend.
+/// backend.
 pub type SqlitePool = SqliteCompatPool;
 
 /// Create a new [`SqliteCompatPool`] using the provided [`crate::PoolConfig`].

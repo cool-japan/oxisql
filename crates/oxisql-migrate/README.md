@@ -196,10 +196,10 @@ rollback, distributed locking, and pooled execution.
 
 ## See also
 
-This crate is one of a 17-crate Pure-Rust workspace. See the
+This crate is one of an 18-crate Pure-Rust workspace. See the
 [workspace README](../../README.md); pooling lives in
 [`oxisql-pool`](../oxisql-pool/README.md).
 
 ## License
 
-Apache-2.0 — Copyright © 2024–2026 COOLJAPAN OU (Team Kitasan).
+Apache-2.0 — Copyright © 2024–2026 COOLJAPAN OU (Team KitaSan).
