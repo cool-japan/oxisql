@@ -23,7 +23,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.4.3"
+version = "0.4.4"
 edition = "2021"
 rust-version = "1.89"
 authors = ["COOLJAPAN OU (Team KitaSan)"]
@@ -32,16 +32,16 @@ repository = "https://github.com/cool-japan/oxisql"
 description = "OxiSQL is the COOLJAPAN-blessed Pure-Rust database layer: a unified SQL surface that spans embedded engines, OLTP wire-protocol clients (Postgres, MySQL), and a SQLite-compatible embedded path — without `libpq`, `mysqlclient`, `libsqlite3`, or any C/C++ DB driver."
 
 [workspace.dependencies]
-oxisql-core           = { path = "crates/oxisql-core",           version = "0.4.3" }
-oxisql-parse          = { path = "crates/oxisql-parse",          version = "0.4.3" }
-oxisql-embedded       = { path = "crates/oxisql-embedded",       version = "0.4.3" }
-oxisql-postgres       = { path = "crates/oxisql-postgres",       version = "0.4.3" }
-oxisql-mysql          = { path = "crates/oxisql-mysql",          version = "0.4.3" }
-oxisql-datafusion     = { path = "crates/oxisql-datafusion",     version = "0.4.3" }
-oxisql-pool           = { path = "crates/oxisql-pool",           version = "0.4.3" }
-oxisql-migrate        = { path = "crates/oxisql-migrate",        version = "0.4.3" }
-oxisql-sqlite-compat  = { path = "crates/oxisql-sqlite-compat",  version = "0.4.3" }
-oxisql-cache          = { path = "crates/oxisql-cache",          version = "0.4.3" }
+oxisql-core           = { path = "crates/oxisql-core",           version = "0.4.4" }
+oxisql-parse          = { path = "crates/oxisql-parse",          version = "0.4.4" }
+oxisql-embedded       = { path = "crates/oxisql-embedded",       version = "0.4.4" }
+oxisql-postgres       = { path = "crates/oxisql-postgres",       version = "0.4.4" }
+oxisql-mysql          = { path = "crates/oxisql-mysql",          version = "0.4.4" }
+oxisql-datafusion     = { path = "crates/oxisql-datafusion",     version = "0.4.4" }
+oxisql-pool           = { path = "crates/oxisql-pool",           version = "0.4.4" }
+oxisql-migrate        = { path = "crates/oxisql-migrate",        version = "0.4.4" }
+oxisql-sqlite-compat  = { path = "crates/oxisql-sqlite-compat",  version = "0.4.4" }
+oxisql-cache          = { path = "crates/oxisql-cache",          version = "0.4.4" }
 
 # DataFusion backend — default-features=false avoids parquet/compression *-sys crates
 # arrow must match the version datafusion 54 (latest release) re-exports: 58.3.0.
@@ -107,7 +107,7 @@ clap   = { version = "4", features = ["derive"] }
 anyhow = { version = "1" }
 
 # oxisqlite — the asynchronous interface of the SQLite-compatible engine
-oxisqlite = { path = "crates/oxisqlite", version = "0.4.3" }
+oxisqlite = { path = "crates/oxisqlite", version = "0.4.4" }
 
 # The SQLite-compatible engine itself. Its defaults contain `simd` (simsimd, which is C) and `encryption`. `turso_sqlite`
 # is its SQL dialect, and `turso_macros` passes the calls of ours on to it. Each version can change these interfaces, so all
@@ -129,8 +129,8 @@ wasm-bindgen = { version = "0.2" }
 # oxisqlite-macros via `package =`); internal source still says `use limbo_ext::...`
 # / `use limbo_macros::...`. Consumed by oxisqlite-core, oxisqlite-time, oxisqlite-uuid
 # (limbo_ext) and oxisqlite-core, oxisqlite-ext (limbo_macros).
-limbo_ext    = { package = "oxisqlite-ext",    path = "crates/oxisqlite-ext",    version = "0.4.3" }
-limbo_macros = { package = "oxisqlite-macros", path = "crates/oxisqlite-macros", version = "0.4.3" }
+limbo_ext    = { package = "oxisqlite-ext",    path = "crates/oxisqlite-ext",    version = "0.4.4" }
+limbo_macros = { package = "oxisqlite-macros", path = "crates/oxisqlite-macros", version = "0.4.4" }
 
 # oxisqlite-* family — shared third-party deps (oxisqlite-core, oxisqlite-sqlite3-parser,
 # oxisqlite-time, oxisqlite-ext)

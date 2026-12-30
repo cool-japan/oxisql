@@ -1,4 +1,4 @@
-# OxiSQL TODO — v0.4.3
+# OxiSQL TODO — v0.4.4
 
 Last updated: 2026-12-30
 
