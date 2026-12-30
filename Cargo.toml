@@ -115,6 +115,9 @@ oxisqlite = { path = "crates/oxisqlite", version = "0.4.3" }
 # `turso_ext` and `turso_parser`, which need it in at least their own version.
 turso_core = { version = "=0.9.0-pre.10", default-features = false, features = ["fs", "json", "uuid", "time", "series", "autovacuum", "percentile", "pure-rust-crypto"] }
 turso_sqlite = { version = "=0.9.0-pre.10", default-features = false }
+# Not called by OxiSQL. `turso_core` takes it without `std`, and that way it does not compile on newer nightly compilers,
+# which docs.rs uses. `oxisqlite` turns `std` on here.
+branches = { version = "0.4.6", default-features = false, features = ["std"] }
 turso_macros = { version = "=0.9.0-pre.10" }
 
 # oxisqlite — locks between processes on Unix (`fcntl` on a range of bytes), and the clock in a browser

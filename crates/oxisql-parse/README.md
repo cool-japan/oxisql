@@ -21,7 +21,7 @@ Rust and has **no feature flags**.
 
 ```toml
 [dependencies]
-oxisql-parse = "0.4.1"
+oxisql-parse = "0.4.3"
 ```
 
 MSRV 1.89 · edition 2021 · Apache-2.0.
@@ -185,10 +185,10 @@ pair used as `PlanCache`'s cache key; it is also usable standalone for any
 literal-normalization need.
 
 ```rust,no_run
-use oxisql_parse::{explain, optimize, parse_one, plan_query};
+use oxisql_parse::{explain, optimize, parse_one, plan_statement};
 
 let stmt = parse_one("SELECT id FROM users WHERE id = 1")?;
-let plan = optimize(plan_query(&stmt));
+let plan = optimize(plan_statement(&stmt)?);
 println!("{}", explain(&plan));
 # Ok::<(), oxisql_core::OxiSqlError>(())
 ```
@@ -207,9 +207,9 @@ None.
 ## Part of the OxiSQL workspace
 
 `oxisql-parse` is one of 18 crates in the OxiSQL workspace (11 facade/driver
-crates plus a 7-crate C-free `oxisqlite-*` engine). See the
-[workspace README](../../README.md) for the full architecture and the 2,261
-workspace tests (2,755 with `--all-features`).
+crates, the engine layer `oxisqlite`, and 6 crates that are no longer used). See the
+[workspace README](../../README.md) for the full architecture and the 2,524
+workspace tests (3,095 with `--all-features`).
 
 ## License
 

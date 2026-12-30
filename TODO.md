@@ -1,6 +1,6 @@
 # OxiSQL TODO — v0.4.3
 
-Last updated: 2026-12-28
+Last updated: 2026-12-30
 
 MSRV 1.89 · License Apache-2.0 · 18 workspace crates (11 facade/drivers + `oxisqlite`
 on the engine `turso_core` + 6 crates of the engine used until 0.4.1) plus 2 ancillary,
@@ -40,6 +40,7 @@ which repairs RUSTSEC-2026-0387 and RUSTSEC-2026-0620.
 - [x] **0.4.0** released (2026-07-18) — consolidated forward baseline: all inter-crate floors pinned to the full-triple `"0.4.0"`, carrying the 0.3.4 fix into the `0.4.x` line and giving the 0.3.3 internal breaking changes (`Params::Named` key type; parser `Token` lifetime) a proper minor-version home. No source-code changes since 0.3.3.
 - [x] **0.4.1** released (2026-08-07) — `CREATE TRIGGER`/`DROP TRIGGER` + full row-trigger execution, `TEMP` objects and `ATTACH`/`DETACH DATABASE` (new per-connection database registry, closing all six former `todo!("temp databases not implemented yet")` sites), `PRAGMA index_list`/`index_info`, fuzz targets (`fuzz/`), runnable quickstart examples for every facade/driver crate, `rustfmt.toml`/`clippy.toml`; new crate **`oxisql-cache`** (`SqlQueryCache`/`SqlPlanCache`/`CachedQueryRunner`, facade `cache` feature) inverting the former oxisql⇄oxistore dependency cycle — first publish; `PRAGMA page_size`/`auto_vacuum = 2` process-abort fixes, three release-active B-tree `assert!()`s converted to typed `Corrupt` errors, JSONB malformed-blob UB fix, four unmessaged `Table` root-page/drop panics now typed errors (breaking `oxisqlite-core::Table::get_root_page()` signature, not facade-reachable); dependency bumps `oxiarc-zstd` → `0.4.1`, `oxitls` → `0.3.0`, `oxistore-cache` → `0.3.0`. 2,261 tests passing default-features (2,755 with `--all-features`), 0 failing.
 - [x] **0.4.2** released (2026-12-28) — the SQLite-compatible engine is `turso_core` 0.9.0-pre.10 instead of the fork of limbo, which damaged databases; `check_file` and `upgrade_file` for the files of earlier versions.
+- [x] **0.4.3** released (2026-12-30) — the SQLite side compiles on newer nightly compilers again; four README examples repaired.
 
 ## 0.4.2: the SQLite-compatible engine is `turso_core`
 

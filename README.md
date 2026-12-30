@@ -28,11 +28,16 @@ CC=/usr/bin/false cargo build --workspace   # → exit 0
 cargo build --workspace                      # → 0 warnings
 ```
 
-**Version 0.4.2 — released 2026-12-28.**
+**Version 0.4.3 — released 2026-12-30.**
 18 workspace crates, 12 of them published (plus 2 internal patch-shim crates) · 2,524 tests passing (3,095 with `--all-features`) · 0 failing · 0 clippy warnings.
 ~211,900 lines of Rust across 545 source files (verified via `cargo nextest run --workspace [--all-features]`, `cargo clippy --all-targets --all-features`, and `tokei`).
 
 ---
+
+## What's new in 0.4.3
+
+- `oxisqlite`, `oxisql-sqlite-compat` and everything that depends on them compile on newer nightly
+  compilers again. Nothing else is changed: the engine and the database files are those of 0.4.2.
 
 ## What's new in 0.4.2
 
@@ -438,14 +443,14 @@ Add to your workspace's root `Cargo.toml`:
 ```toml
 # Workspace root Cargo.toml
 [workspace.dependencies]
-oxisql = { version = "0.4.2", features = ["embedded"] }
+oxisql = { version = "0.4.3", features = ["embedded"] }
 ```
 
 Or add to a single crate:
 
 ```toml
 [dependencies]
-oxisql = { version = "0.4.2", features = ["embedded", "postgres", "pool-embedded", "migrate"] }
+oxisql = { version = "0.4.3", features = ["embedded", "postgres", "pool-embedded", "migrate"] }
 ```
 
 ### Downstream `[patch.crates-io]` requirement (whoami / zstd)
@@ -573,14 +578,14 @@ async fn main() -> Result<(), oxisql::OxiSqlError> {
 ### Running migrations
 
 ```rust,no_run
-use oxisql::migrate::{MigrationRunner, scan_migrations};
+use oxisql::migrate::MigrationRunner;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let conn = oxisql::connect("memory://").await?;
-    let migrations = scan_migrations("migrations/")?;
-    let mut runner = MigrationRunner::new(migrations);
-    runner.run_with_pool(conn.as_ref()).await?;
+    let mut runner = MigrationRunner::new("migrations/");
+    let applied = runner.run_with_conn(conn.as_ref()).await?;
+    println!("{applied} migrations applied");
     Ok(())
 }
 ```
@@ -722,26 +727,26 @@ cross-backend OLAP queries (filter / projection / limit pushdown).
 
 ```toml
 # In-memory only
-oxisql = { version = "0.4.2", features = ["embedded"] }
+oxisql = { version = "0.4.3", features = ["embedded"] }
 
 # PostgreSQL + pooling
-oxisql = { version = "0.4.2", features = ["postgres", "pool-postgres"] }
+oxisql = { version = "0.4.3", features = ["postgres", "pool-postgres"] }
 
 # MySQL + migrations
-oxisql = { version = "0.4.2", features = ["mysql", "pool-mysql", "migrate"] }
+oxisql = { version = "0.4.3", features = ["mysql", "pool-mysql", "migrate"] }
 
 # C-free SQLite + pooling
-oxisql = { version = "0.4.2", features = ["sqlite", "pool-sqlite-compat"] }
+oxisql = { version = "0.4.3", features = ["sqlite", "pool-sqlite-compat"] }
 
 # All OLTP backends + pooling + migrations
-oxisql = { version = "0.4.2", features = [
+oxisql = { version = "0.4.3", features = [
     "embedded", "postgres", "mysql", "sqlite",
     "pool-embedded", "pool-postgres", "pool-mysql", "pool-sqlite-compat",
     "migrate",
 ] }
 
 # Full stack including DataFusion OLAP, logical replication, and the REPL
-oxisql = { version = "0.4.2", features = [
+oxisql = { version = "0.4.3", features = [
     "embedded", "postgres", "postgres-replication", "mysql", "sqlite", "datafusion",
     "pool-embedded", "pool-postgres", "pool-mysql",
     "migrate", "repl",

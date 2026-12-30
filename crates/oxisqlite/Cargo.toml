@@ -52,6 +52,10 @@ workspace = true
 [dependencies.turso_macros]
 workspace = true
 
+# See the workspace manifest: lets the engine compile on nightly compilers
+[dependencies.branches]
+workspace = true
+
 [dependencies.thiserror]
 workspace = true
 

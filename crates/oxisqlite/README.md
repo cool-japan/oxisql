@@ -7,7 +7,7 @@ that one. The library is called `limbo`.
 
 ```toml
 [dependencies]
-oxisqlite = "0.4.2"
+oxisqlite = "0.4.3"
 ```
 
 ```rust

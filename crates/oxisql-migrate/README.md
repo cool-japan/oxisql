@@ -19,11 +19,11 @@ every applied file is recorded so later runs can detect post-apply modification.
 Re-runs are idempotent, and an optional `.down.sql` file enables rollback to a target
 version.
 
-## Installation (0.3.3)
+## Installation
 
 ```toml
 [dependencies]
-oxisql-migrate = { version = "0.4.1", features = ["migrate"] }
+oxisql-migrate = { version = "0.4.3", features = ["migrate"] }
 ```
 
 The `migrate` feature enables the runner, tracker, and the `sqlparser`/`gluesql`/

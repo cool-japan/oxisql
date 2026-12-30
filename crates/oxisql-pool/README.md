@@ -29,10 +29,10 @@ SQLite path.
 ```toml
 [dependencies]
 # Choose the backends you need (all features are opt-in):
-oxisql-pool = { version = "0.4.2", features = ["embedded"] }
-oxisql-pool = { version = "0.4.2", features = ["postgres"] }
-oxisql-pool = { version = "0.4.2", features = ["mysql"] }
-oxisql-pool = { version = "0.4.2", features = ["sqlite"] }  # SQLite files and in-memory databases
+oxisql-pool = { version = "0.4.3", features = ["embedded"] }
+oxisql-pool = { version = "0.4.3", features = ["postgres"] }
+oxisql-pool = { version = "0.4.3", features = ["mysql"] }
+oxisql-pool = { version = "0.4.3", features = ["sqlite"] }  # SQLite files and in-memory databases
 ```
 
 - MSRV: **1.89** · edition **2021** · `#![forbid(unsafe_code)]`

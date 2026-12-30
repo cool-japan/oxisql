@@ -772,7 +772,7 @@ pub mod pool {
 ///   congested *working* network rarely takes more than a couple of
 ///   seconds to complete a TCP handshake plus the PostgreSQL auth exchange,
 ///   so legitimate slow connections are not expected to be falsely flagged.
-/// - Contrast deliberately with [`oxisql_pool::PoolConfig`]'s default
+/// - Contrast deliberately with `oxisql_pool::PoolConfig`'s default
 ///   (`connect_timeout_ms: Some(30_000)`): pool connections are typically
 ///   established once, at service startup or idle-recovery time, where a
 ///   longer wait is far more tolerable than in this facade's synchronous,

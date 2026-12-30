@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+// See `oxisqlite`: the types of the engine are nested deeper than the default limit.
+#![recursion_limit = "256"]
 
 //! `oxisql-sqlite-compat` — Pure-Rust SQLite-compatible backend for OxiSQL.
 //!

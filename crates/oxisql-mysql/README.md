@@ -37,7 +37,7 @@ selected when you open a `mysql://` URL through the `oxisql` facade.
 
 ```toml
 [dependencies]
-oxisql-mysql = "0.4.1"
+oxisql-mysql = "0.4.3"
 ```
 
 MSRV 1.89 · edition 2021 · Apache-2.0.
@@ -68,7 +68,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 SQL uses `?` placeholders at the `mysql_async` level; OxiSQL's `$1` / `$2` style
 parameters are translated automatically.
 
-### TLS via rustls-rustcrypto
+### TLS via OxiTLS (RustCrypto provider)
 
 ```rust,no_run
 use std::sync::Arc;
@@ -78,7 +78,8 @@ use oxisql_mysql::{MyConnection, TlsMode};
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build a ClientConfig with the pure-Rust RustCrypto provider.
     // mysql_async builds its own SslOpts; this config installs the provider.
-    let provider = Arc::new(rustls_rustcrypto::provider());
+    // Needs the crates `oxitls` and `rustls` in your Cargo.toml.
+    let provider = oxitls::pure_provider();
     let root_store = rustls::RootCertStore::empty();
     let cfg = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()?
@@ -214,7 +215,7 @@ cargo test -p oxisql-mysql --features integration-mysql -- --include-ignored  # 
 ## Part of the OxiSQL workspace
 
 This crate is one of 18 crates in the Pure-Rust [OxiSQL workspace](../../README.md)
-(2,261 workspace tests pass, 2,755 with `--all-features`). It is the MySQL backend behind the unified `oxisql`
+(2,524 workspace tests pass, 3,095 with `--all-features`). It is the MySQL backend behind the unified `oxisql`
 facade; see the workspace README for the embedded engine, PostgreSQL backend,
 connection pool, migrations, and DataFusion integration.
 
