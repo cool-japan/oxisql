@@ -28,7 +28,7 @@ This crate itself contains no `unsafe` (`#![forbid(unsafe_code)]`).
 
 ```toml
 [dependencies]
-oxisql-sqlite-compat = "0.4.2"
+oxisql-sqlite-compat = "0.4.3"
 ```
 
 - MSRV: **1.89** (with `cargo update -p roaring --precise 0.11.3`; newer ones ask for 1.90) · edition **2021** · `#![forbid(unsafe_code)]`

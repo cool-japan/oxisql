@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+// The types of the engine behind SQLite are nested deeper than the default limit; a later compiler will refuse that.
+#![recursion_limit = "256"]
 
 //! `oxidb-pool` — async connection pooling for OxiDB.
 //!

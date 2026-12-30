@@ -5,6 +5,16 @@ All notable changes to OxiSQL will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.3] - 2026-12-30
+
+### Fixed
+
+- `oxisqlite`, `oxisql-sqlite-compat` and everything that depends on them compile on newer nightly compilers again. `branches` 0.4.6, which the engine uses, did not (``cannot find function `abort` in module `core::intrinsics` ``); its feature `std` avoids that, and `oxisqlite` turns it on. Stable compilers were never affected. For the same reason docs.rs has no pages for these two crates in version 0.4.2.
+- `oxisqlite`, `oxisql-sqlite-compat`, `oxisql-pool` and `oxisql-embedded` raise their `recursion_limit`: nightly compilers warn that they will refuse the nested types of the engines otherwise. If your own crate gets the warning "overflow evaluating the requirement" for a type that holds a connection, `#![recursion_limit = "256"]` in it helps in the same way.
+- Four examples in the READMEs that did not compile (a pool, migrations, a query plan, TLS with MySQL), and a broken link in the documentation of `oxisql` and of `oxisql-postgres`.
+
+Nothing else is changed: the engine is the same version, and a database file of 0.4.2 needs no conversion.
+
 ## [0.4.2] - 2026-12-28
 
 **Please update if you use SQLite databases with OxiSQL**, that is `oxisql-sqlite-compat`, `oxisqlite`, or the features `sqlite` and `pool-sqlite-compat`. Every earlier version can damage a database file, lose rows that it has confirmed, and answer ordinary queries wrongly. This version stands on another engine. The other backends (embedded, PostgreSQL, MySQL, DataFusion) are not affected.

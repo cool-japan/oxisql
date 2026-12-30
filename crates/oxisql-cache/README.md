@@ -35,7 +35,7 @@ for concurrent use.
 
 ```toml
 [dependencies]
-oxisql-cache = "0.4.1"
+oxisql-cache = "0.4.3"
 ```
 
 MSRV 1.89 · edition 2021 · Apache-2.0 · `#![forbid(unsafe_code)]`.

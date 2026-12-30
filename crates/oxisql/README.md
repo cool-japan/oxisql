@@ -25,22 +25,22 @@ URI-based dispatch, connection pooling, TLS, options, introspection, a
 ```toml
 [dependencies]
 # In-memory only
-oxisql = { version = "0.4.2", features = ["embedded"] }
+oxisql = { version = "0.4.3", features = ["embedded"] }
 
 # PostgreSQL
-oxisql = { version = "0.4.2", features = ["postgres"] }
+oxisql = { version = "0.4.3", features = ["postgres"] }
 
 # PostgreSQL with logical replication (CDC via pgoutput)
-oxisql = { version = "0.4.2", features = ["postgres-replication"] }
+oxisql = { version = "0.4.3", features = ["postgres-replication"] }
 
 # MySQL
-oxisql = { version = "0.4.2", features = ["mysql"] }
+oxisql = { version = "0.4.3", features = ["mysql"] }
 
 # SQLite files and in-memory databases, Pure Rust
-oxisql = { version = "0.4.2", features = ["sqlite"] }
+oxisql = { version = "0.4.3", features = ["sqlite"] }
 
 # Everything + pooling + migrations
-oxisql = { version = "0.4.2", features = [
+oxisql = { version = "0.4.3", features = [
     "embedded", "postgres", "mysql", "sqlite", "datafusion",
     "pool-embedded", "pool-postgres", "pool-mysql",
     "migrate",
@@ -121,7 +121,7 @@ per-backend code, no extra imports beyond the prelude.
 
 ```rust,no_run
 #[tokio::main]
-async fn main() -> Result<(), oxisql::OxiSqlError> {
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Type-erased pool (any backend URI):
     let pool = oxisql::connect_pooled("memory://", 4).await?;
     let conn = pool.get().await?;
@@ -319,7 +319,7 @@ Postgres / MySQL. Zero failures, zero clippy/rustdoc warnings either way.
 `oxisql` is one of 18 crates in the OxiSQL workspace (11 facade/driver crates,
 the engine layer `oxisqlite`, and 6 crates that are no longer used). See the
 [workspace README](../../README.md) for the full architecture, backend matrix,
-and the 2,261 workspace tests (2,755 with `--all-features`).
+and the 2,524 workspace tests (3,095 with `--all-features`).
 
 ## License
 

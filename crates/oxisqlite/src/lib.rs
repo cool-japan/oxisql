@@ -25,6 +25,10 @@
 //! # }
 //! ```
 
+// The types of the engine are nested deeper than the default limit when the compiler looks whether they may go to another
+// thread. A later compiler will refuse that instead of going on.
+#![recursion_limit = "256"]
+
 mod cache;
 mod convert;
 mod dialect;

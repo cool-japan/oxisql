@@ -19,7 +19,7 @@ all opt-in feature flags.
 
 ```toml
 [dependencies]
-oxisql-core = "0.4.1"
+oxisql-core = "0.4.3"
 ```
 
 MSRV 1.89 · edition 2021 · Apache-2.0.
@@ -254,9 +254,9 @@ dependency-light and Pure Rust.
 ## Part of the OxiSQL workspace
 
 `oxisql-core` is the foundation crate of the OxiSQL workspace (18 crates: 11
-facade/driver crates plus a 7-crate C-free `oxisqlite-*` engine). See the
-[workspace README](../../README.md) for the full architecture and the 2,261
-workspace tests (2,755 with `--all-features`).
+facade/driver crates, the engine layer `oxisqlite`, and 6 crates that are no longer used). See the
+[workspace README](../../README.md) for the full architecture and the 2,524
+workspace tests (3,095 with `--all-features`).
 
 ## License
 

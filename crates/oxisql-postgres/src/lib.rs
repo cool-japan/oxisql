@@ -24,7 +24,7 @@
 //! ## Limitations
 //!
 //! * **Logical replication** via the `pgoutput` plugin is available behind the
-//!   `replication` feature (see [`PgReplicationConnection`]); this is an MVP:
+//!   `replication` feature (see `PgReplicationConnection`); this is an MVP:
 //!   no in-progress-transaction streaming, no two-phase commit, and no
 //!   physical replication. (Binary-format tuple values and array-typed
 //!   columns *are* decoded, in both text and binary format, even though this
